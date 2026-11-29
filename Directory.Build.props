@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <Product>TantiTunes</Product>
+    <Company>TantiTunes</Company>
+    <Authors>TantiTunes</Authors>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,384 @@
+<Application xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              x:Class="Tantify.UI.App"
+              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Tantify.UI/Themes/Icons.axaml" />
+        <ResourceInclude Source="avares://Tantify.UI/Themes/TantifyTheme.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#1DB954" />
+        <ColorPaletteResources x:Key="Light" Accent="#1DB954" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+
+    <!-- Global Clean Typography -->
+    <Style Selector="TextBlock">
+      <Setter Property="FontFamily" Value="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+    </Style>
+
+    <!-- Modern Minimal Overlay Scrollbar -->
+    <Style Selector="ScrollBar">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ScrollBar:vertical">
+      <Setter Property="Width" Value="6" />
+      <Setter Property="MinWidth" Value="6" />
+    </Style>
+    <Style Selector="ScrollBar:horizontal">
+      <Setter Property="Height" Value="6" />
+      <Setter Property="MinHeight" Value="6" />
+    </Style>
+    <Style Selector="ScrollBar /template/ Thumb">
+      <Setter Property="Background" Value="{DynamicResource TantifyScrollThumbBrush}" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Opacity" Value="0.55" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ScrollBar:pointerover /template/ Thumb">
+      <Setter Property="Opacity" Value="0.95" />
+      <Setter Property="Background" Value="{DynamicResource TantifyScrollThumbHoverBrush}" />
+    </Style>
+    <Style Selector="ScrollBar /template/ RepeatButton">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <Style Selector="ScrollViewer">
+      <Setter Property="AllowAutoHide" Value="True" />
+      <Setter Property="IsScrollInertiaEnabled" Value="True" />
+      <Setter Property="IsDeferredScrollingEnabled" Value="False" />
+    </Style>
+
+    <!-- ====================================================================== -->
+    <!-- SHARP-CORNER SPOTIFY-STYLE COMPONENTS                                  -->
+    <!-- ====================================================================== -->
+
+    <!-- Pill / Tab Button (Modern Rounded) -->
+    <Style Selector="Button.pill">
+      <Setter Property="Background" Value="{DynamicResource TantifyElevatedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.pill /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+    <Style Selector="Button.pill:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+
+    <!-- Active Tab Button -->
+    <Style Selector="Button.pill.active">
+      <Setter Property="Background" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyAccentOnBrush}" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="Button.pill.active /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+    <Style Selector="Button.pill.active:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyAccentHoverBrush}" />
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+
+    <!-- Modern Accent Button -->
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyAccentOnBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="18,10" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.accent /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyAccentHoverBrush}" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+
+    <!-- Circular Play Buttons -->
+    <Style Selector="Button.circlePlay">
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Button.circlePlay /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="999" />
+    </Style>
+    <Style Selector="Button.circlePlay:pointerover /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="999" />
+    </Style>
+
+    <!-- Clean Icon Button (Touch-Friendly Generous Target) -->
+    <Style Selector="Button.iconBtn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyMutedTextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinWidth" Value="38" />
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Foreground" Duration="0:0:0.10" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.iconBtn /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+    <Style Selector="Button.iconBtn:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+    </Style>
+    <Style Selector="Button.iconBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+
+    <!-- Titlebar Window Buttons -->
+    <Style Selector="Button.winBtn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyMutedTextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.winBtn:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+    </Style>
+    <Style Selector="Button.winBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
+    </Style>
+    <Style Selector="Button.winBtnClose:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#E81123" />
+    </Style>
+    <Style Selector="Button.winBtnClose:pointerover PathIcon">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+
+    <!-- Flat Transparent Button -->
+    <Style Selector="Button.flatBtn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.flatBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <!-- Spotify Sharp Sidebar Navigation Item -->
+    <Style Selector="Button.navItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyMutedTextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.navItem:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+    </Style>
+    <Style Selector="Button.navItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
+    </Style>
+    <Style Selector="Button.navItem.active">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="Button.navItem.active /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
+    </Style>
+
+    <!-- Modern Reduced Radius Card Container -->
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <!-- Modern Reduced Radius Feed Card -->
+    <Style Selector="Border.spotCard">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border.spotCard:pointerover">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
+    </Style>
+
+    <!-- Modern Reduced Radius Quick Pick Tile -->
+    <Style Selector="Border.quickTile">
+      <Setter Property="Background" Value="{DynamicResource TantifyElevatedBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border.quickTile:pointerover">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
+    </Style>
+
+    <!-- Frosted Glass Docked Player Bar (Edge-to-Edge with Gaussian Blur) -->
+    <Style Selector="Border.playerBar">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TantifyGlassBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+
+    <!-- Modern Input Textbox -->
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="{DynamicResource TantifyInputBgBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TantifyInputBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+      <Setter Property="Padding" Value="12,8" />
+    </Style>
+
+    <!-- Modern ComboBox -->
+    <Style Selector="ComboBox">
+      <Setter Property="Background" Value="{DynamicResource TantifyInputBgBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TantifyInputBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+    </Style>
+
+    <!-- Touch-Friendly Context & Flyout Menu Items -->
+    <Style Selector="MenuItem">
+      <Setter Property="MinHeight" Value="42" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="FontSize" Value="13.5" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+
+    <!-- Modern Gradient Progress & Volume Bar (Touch-Optimized Responsive Scrubber) -->
+    <Style Selector="Slider.playerSeek">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyAccentBrush}" />
+    </Style>
+    <Style Selector="Slider.playerSeek /template/ Track#PART_Track">
+      <Setter Property="Height" Value="5" />
+      <Setter Property="MinHeight" Value="5" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Slider.playerSeek /template/ RepeatButton#PART_DecreaseButton">
+      <Setter Property="Background" Value="{DynamicResource TantifyProgressGradient}" />
+      <Setter Property="Height" Value="5" />
+      <Setter Property="CornerRadius" Value="2.5,0,0,2.5" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Height" Duration="0:0:0.1" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Slider.playerSeek /template/ RepeatButton#PART_IncreaseButton">
+      <Setter Property="Background" Value="{DynamicResource TantifyElevatedBrush}" />
+      <Setter Property="Height" Value="5" />
+      <Setter Property="CornerRadius" Value="0,2.5,2.5,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Height" Duration="0:0:0.1" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Slider.playerSeek /template/ Thumb#PART_Thumb">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Background" Value="#FFFFFF" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Width" Duration="0:0:0.1" />
+          <DoubleTransition Property="Height" Duration="0:0:0.1" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Slider.playerSeek:pointerover /template/ RepeatButton#PART_DecreaseButton, Slider.playerSeek:pressed /template/ RepeatButton#PART_DecreaseButton">
+      <Setter Property="Height" Value="7" />
+    </Style>
+    <Style Selector="Slider.playerSeek:pointerover /template/ RepeatButton#PART_IncreaseButton, Slider.playerSeek:pressed /template/ RepeatButton#PART_IncreaseButton">
+      <Setter Property="Height" Value="7" />
+    </Style>
+    <Style Selector="Slider.playerSeek:pointerover /template/ Thumb#PART_Thumb, Slider.playerSeek:pressed /template/ Thumb#PART_Thumb">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="CornerRadius" Value="7" />
+    </Style>
+
+    <Style Selector="ProgressBar">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyProgressGradient}" />
+    </Style>
+  </Application.Styles>
+</Application>

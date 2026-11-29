@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tantify.Core/Tantify.Core.csproj" />
+    <Project Path="src/Tantify.Desktop/Tantify.Desktop.csproj" />
+    <Project Path="src/Tantify.UI/Tantify.UI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tantify.Tests/Tantify.Tests.csproj" />
+  </Folder>
+</Solution>

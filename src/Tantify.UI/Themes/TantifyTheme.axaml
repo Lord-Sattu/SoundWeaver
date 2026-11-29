@@ -1,0 +1,104 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Accent Color (Default #FF6161 Warm Coral Red) -->
+  <Color x:Key="TantifyAccent">#FF6161</Color>
+  <SolidColorBrush x:Key="TantifyAccentBrush" Color="#FF6161" />
+  <SolidColorBrush x:Key="TantifyAccentHoverBrush" Color="#FF7A7A" />
+  <SolidColorBrush x:Key="TantifyAccentSoftBrush" Color="#28FF6161" />
+  <SolidColorBrush x:Key="TantifyAccentGlowBrush" Color="#44FF6161" />
+  <SolidColorBrush x:Key="TantifyAccentOnBrush" Color="#FFFFFF" />
+
+  <!-- Modern Gradient Progress Bar Brush -->
+  <LinearGradientBrush x:Key="TantifyProgressGradient" StartPoint="0%,0%" EndPoint="100%,0%">
+    <GradientStop Offset="0.0" Color="#FF6161" />
+    <GradientStop Offset="1.0" Color="#FFA060" />
+  </LinearGradientBrush>
+
+  <ResourceDictionary.ThemeDictionaries>
+    <!-- ====================================================================== -->
+    <!-- DARK MODE: Clean Black Tint (No Accent Tint on UI Components)          -->
+    <!-- ====================================================================== -->
+    <ResourceDictionary x:Key="Dark">
+      <!-- Solid Black/Dark Canvas -->
+      <Color x:Key="TantifyCanvasBaseColor">#121212</Color>
+      <SolidColorBrush x:Key="TantifyBgBrush" Color="#121212" />
+
+      <!-- Translucent Frosted Player Bar Surface (Gaussian Blurred Glass) -->
+      <SolidColorBrush x:Key="TantifySidebarBrush" Color="#000000" />
+      <SolidColorBrush x:Key="TantifyPlayerBarBrush" Color="#7A161514" />
+      <SolidColorBrush x:Key="TantifyCardBrush" Color="#181818" />
+      <SolidColorBrush x:Key="TantifyCardHoverBrush" Color="#262626" />
+      <SolidColorBrush x:Key="TantifyCardActiveBrush" Color="#303030" />
+      <SolidColorBrush x:Key="TantifyElevatedBrush" Color="#222222" />
+      <SolidColorBrush x:Key="TantifyModalBrush" Color="#161616" />
+      <SolidColorBrush x:Key="TantifyHeroBrush" Color="#1E1E1E" />
+
+      <!-- Glass / Acrylic Dialogue Box Colors -->
+      <Color x:Key="TantifyGlassTintColor">#141414</Color>
+      <SolidColorBrush x:Key="TantifyGlassBgBrush" Color="#D9161616" />
+      <SolidColorBrush x:Key="TantifyGlassBorderBrush" Color="#33FFFFFF" />
+
+      <!-- Sharp Hairline Dividers -->
+      <SolidColorBrush x:Key="TantifyBorderBrush" Color="#282828" />
+      <SolidColorBrush x:Key="TantifyBorderSubtleBrush" Color="#1E1E1E" />
+      <SolidColorBrush x:Key="TantifyBorderHighlightBrush" Color="#383838" />
+
+      <!-- Typography -->
+      <SolidColorBrush x:Key="TantifyTextBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="TantifySecondaryTextBrush" Color="#B3B3B3" />
+      <SolidColorBrush x:Key="TantifyMutedTextBrush" Color="#B3B3B3" />
+      <SolidColorBrush x:Key="TantifySubtleTextBrush" Color="#727272" />
+
+      <!-- Scrollbar Thumb -->
+      <SolidColorBrush x:Key="TantifyScrollThumbBrush" Color="#4E4E4E" />
+      <SolidColorBrush x:Key="TantifyScrollThumbHoverBrush" Color="#7A7A7A" />
+
+      <!-- Inputs -->
+      <SolidColorBrush x:Key="TantifyInputBgBrush" Color="#222222" />
+      <SolidColorBrush x:Key="TantifyInputBorderBrush" Color="#383838" />
+    </ResourceDictionary>
+
+    <!-- ====================================================================== -->
+    <!-- LIGHT MODE: Clean White Tint (No Accent Tint on UI Components)         -->
+    <!-- ====================================================================== -->
+    <ResourceDictionary x:Key="Light">
+      <!-- Solid White Canvas -->
+      <Color x:Key="TantifyCanvasBaseColor">#FFFFFF</Color>
+      <SolidColorBrush x:Key="TantifyBgBrush" Color="#FFFFFF" />
+
+      <!-- Translucent Frosted Player Bar Surface (Gaussian Blurred Glass) -->
+      <SolidColorBrush x:Key="TantifySidebarBrush" Color="#F8F9FA" />
+      <SolidColorBrush x:Key="TantifyPlayerBarBrush" Color="#8AFFFFFF" />
+      <SolidColorBrush x:Key="TantifyCardBrush" Color="#F3F4F6" />
+      <SolidColorBrush x:Key="TantifyCardHoverBrush" Color="#E5E7EB" />
+      <SolidColorBrush x:Key="TantifyCardActiveBrush" Color="#D1D5DB" />
+      <SolidColorBrush x:Key="TantifyElevatedBrush" Color="#E5E7EB" />
+      <SolidColorBrush x:Key="TantifyModalBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="TantifyHeroBrush" Color="#F3F4F6" />
+
+      <!-- Glass / Acrylic Dialogue Box Colors -->
+      <Color x:Key="TantifyGlassTintColor">#F5F5F7</Color>
+      <SolidColorBrush x:Key="TantifyGlassBgBrush" Color="#E6FFFFFF" />
+      <SolidColorBrush x:Key="TantifyGlassBorderBrush" Color="#26000000" />
+
+      <!-- Dividers -->
+      <SolidColorBrush x:Key="TantifyBorderBrush" Color="#E5E7EB" />
+      <SolidColorBrush x:Key="TantifyBorderSubtleBrush" Color="#F3F4F6" />
+      <SolidColorBrush x:Key="TantifyBorderHighlightBrush" Color="#D1D5DB" />
+
+      <!-- Typography -->
+      <SolidColorBrush x:Key="TantifyTextBrush" Color="#121212" />
+      <SolidColorBrush x:Key="TantifySecondaryTextBrush" Color="#535353" />
+      <SolidColorBrush x:Key="TantifyMutedTextBrush" Color="#6B7280" />
+      <SolidColorBrush x:Key="TantifySubtleTextBrush" Color="#9CA3AF" />
+
+      <!-- Scrollbar Thumb -->
+      <SolidColorBrush x:Key="TantifyScrollThumbBrush" Color="#D1D5DB" />
+      <SolidColorBrush x:Key="TantifyScrollThumbHoverBrush" Color="#9CA3AF" />
+
+      <!-- Inputs -->
+      <SolidColorBrush x:Key="TantifyInputBgBrush" Color="#F3F4F6" />
+      <SolidColorBrush x:Key="TantifyInputBorderBrush" Color="#D1D5DB" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

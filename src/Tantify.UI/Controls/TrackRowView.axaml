@@ -1,0 +1,130 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:vm="using:Tantify.UI.ViewModels"
+              xmlns:svc="using:Tantify.UI.Services"
+              x:Class="Tantify.UI.Controls.TrackRowView"
+              x:DataType="vm:TrackItemViewModel">
+  <Border Classes="card"
+          CornerRadius="8"
+          Padding="10,8"
+          Margin="0,2">
+    <Grid ColumnDefinitions="48,*,Auto,38,38,38" ColumnSpacing="10">
+      <!-- Artwork + Play Tap -->
+      <Button Grid.Column="0"
+              Classes="flatBtn"
+              Width="48"
+              Height="48"
+              Click="OnPlayClicked">
+        <Border Width="48" Height="48" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
+          <Panel>
+            <PathIcon Data="{StaticResource IconMusicNote}" Width="18" Height="18" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+            <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding Track}" />
+            <Border IsVisible="{Binding IsCurrent}" CornerRadius="6" Background="#99000000">
+              <Panel>
+                <PathIcon Data="{StaticResource IconPause}" Width="18" Height="18"
+                          Foreground="{DynamicResource TantifyAccentBrush}"
+                          IsVisible="{Binding IsPlaying}" />
+                <PathIcon Data="{StaticResource IconPlay}" Width="18" Height="18" Margin="2,0,0,0"
+                          Foreground="{DynamicResource TantifyAccentBrush}"
+                          IsVisible="{Binding !IsPlaying}" />
+              </Panel>
+            </Border>
+          </Panel>
+        </Border>
+      </Button>
+
+      <!-- Track Title & Subtitle -->
+      <Button Grid.Column="1"
+              Classes="flatBtn"
+              Margin="4,0"
+              Click="OnPlayClicked">
+        <StackPanel Spacing="3" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="{Binding Title}"
+                       FontWeight="SemiBold"
+                       FontSize="14"
+                       TextTrimming="CharacterEllipsis"
+                       MaxLines="1" />
+            <Border IsVisible="{Binding HasSourceBadge}"
+                    Background="{DynamicResource TantifyAccentSoftBrush}"
+                    BorderThickness="0"
+                    CornerRadius="0"
+                    Padding="5,1"
+                    VerticalAlignment="Center">
+              <TextBlock Text="{Binding SourceBadge}"
+                         FontSize="9.5"
+                         FontWeight="Bold"
+                         Foreground="{DynamicResource TantifyAccentBrush}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Text="{Binding Subtitle}"
+                     FontSize="12"
+                     Foreground="{DynamicResource TantifyMutedTextBrush}"
+                     TextTrimming="CharacterEllipsis"
+                     MaxLines="1" />
+        </StackPanel>
+      </Button>
+
+      <!-- Duration -->
+      <TextBlock Grid.Column="2"
+                 Text="{Binding DurationDisplay}"
+                 FontSize="12"
+                 Foreground="{DynamicResource TantifyMutedTextBrush}"
+                 VerticalAlignment="Center"
+                 Margin="6,0" />
+
+      <!-- Symmetric Like Button -->
+      <Button Grid.Column="3"
+              Classes="iconBtn"
+              ToolTip.Tip="Like / Unlike"
+              Click="OnLikeClicked">
+        <Panel>
+          <PathIcon Data="{StaticResource IconHeartFilled}" Width="17" Height="17"
+                    Foreground="{DynamicResource TantifyAccentBrush}"
+                    IsVisible="{Binding IsLiked}" />
+          <PathIcon Data="{StaticResource IconHeartOutline}" Width="17" Height="17"
+                    Foreground="{DynamicResource TantifyMutedTextBrush}"
+                    IsVisible="{Binding !IsLiked}" />
+        </Panel>
+      </Button>
+
+      <!-- Symmetric Download Button / Progress / Done -->
+      <Panel Grid.Column="4" Width="38" Height="38">
+        <Button Classes="iconBtn"
+                IsVisible="{Binding CanDownload}"
+                ToolTip.Tip="Download for offline"
+                Click="OnDownloadClicked">
+          <PathIcon Data="{StaticResource IconDownload}" Width="17" Height="17" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+        </Button>
+        <ProgressBar IsVisible="{Binding IsDownloading}"
+                     Width="30"
+                     Height="5"
+                     Minimum="0"
+                     Maximum="100"
+                     Value="{Binding DownloadProgress}"
+                     VerticalAlignment="Center"
+                     HorizontalAlignment="Center" />
+        <PathIcon IsVisible="{Binding IsDownloaded}"
+                  Data="{StaticResource IconCheck}"
+                  Width="17"
+                  Height="17"
+                  Foreground="{DynamicResource TantifyAccentBrush}"
+                  ToolTip.Tip="Saved offline" />
+      </Panel>
+
+      <!-- Symmetric Context Menu -->
+      <Button Grid.Column="5"
+              Classes="iconBtn"
+              ToolTip.Tip="More actions">
+        <PathIcon Data="{StaticResource IconMore}" Width="17" Height="17" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+        <Button.Flyout>
+          <MenuFlyout>
+            <MenuItem Header="Play Next" Click="OnPlayNextClicked" />
+            <MenuItem Header="Add to Queue" Click="OnAddQueueClicked" />
+            <MenuItem Header="Add to Playlist" Click="OnAddPlaylistClicked" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
+    </Grid>
+  </Border>
+</UserControl>

@@ -1,0 +1,122 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tantify.UI.ViewModels"
+             xmlns:ctrl="using:Tantify.UI.Controls"
+             xmlns:conv="using:Tantify.UI.Converters"
+             x:Class="Tantify.UI.Views.SearchView"
+             x:DataType="vm:MainViewModel">
+  <Grid RowDefinitions="Auto,*" Margin="28,22,28,12">
+    <StackPanel Grid.Row="0" Spacing="12" Margin="0,0,0,14">
+      <TextBlock Text="Search" FontSize="28" FontWeight="Black" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBox Grid.Column="0"
+                 Text="{Binding SearchQuery}"
+                 PlaceholderText="Search songs, artists, albums, or local audio files..."
+                 CornerRadius="0"
+                 Padding="14,11" />
+        <Button Grid.Column="1"
+                Classes="pill"
+                IsVisible="{Binding SearchQuery, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                Command="{Binding ClearSearchCommand}">
+          <TextBlock Text="Clear" />
+        </Button>
+      </Grid>
+
+      <WrapPanel Orientation="Horizontal">
+        <Button Classes="pill" Classes.active="{Binding IsScopeAll}" Margin="0,0,8,0" Click="OnScopeAllClicked">
+          <TextBlock Text="All Sources" />
+        </Button>
+        <Button Classes="pill" Classes.active="{Binding IsScopeOnline}" Margin="0,0,8,0" Click="OnScopeOnlineClicked">
+          <TextBlock Text="Online Catalog" />
+        </Button>
+        <Button Classes="pill" Classes.active="{Binding IsScopeLocal}" Click="OnScopeLocalClicked">
+          <TextBlock Text="Local &amp; Offline" />
+        </Button>
+      </WrapPanel>
+
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsSearching}" Height="3" />
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Spacing="18">
+        <!-- Quick Tags when search is empty -->
+        <StackPanel Spacing="12"
+                    IsVisible="{Binding SearchQuery, Converter={x:Static StringConverters.IsNullOrEmpty}}">
+          <TextBlock Text="Explore Moods &amp; Genres" FontSize="17" FontWeight="SemiBold" />
+          <ItemsControl ItemsSource="{Binding QuickSearchTags}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Button Classes="pill"
+                        Margin="0,0,10,10"
+                        Click="OnQuickTagClicked">
+                  <TextBlock Text="{Binding}" />
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <!-- Local & Downloaded Results -->
+        <StackPanel Spacing="8"
+                    IsVisible="{Binding SearchScopeIndex, Converter={x:Static conv:IntEqualsConverter.Instance}, ConverterParameter=0}">
+          <TextBlock Text="Local &amp; Offline Matches"
+                     FontSize="16"
+                     FontWeight="Bold"
+                     IsVisible="{Binding SearchLocalTracks.Count}" />
+          <ItemsControl ItemsSource="{Binding SearchLocalTracks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackItemViewModel">
+                <ctrl:TrackRowView />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <StackPanel Spacing="8"
+                    IsVisible="{Binding SearchScopeIndex, Converter={x:Static conv:IntEqualsConverter.Instance}, ConverterParameter=2}">
+          <TextBlock Text="Local &amp; Offline Matches" FontSize="16" FontWeight="Bold" />
+          <ItemsControl ItemsSource="{Binding SearchLocalTracks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackItemViewModel">
+                <ctrl:TrackRowView />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <!-- Online Results -->
+        <StackPanel Spacing="8"
+                    IsVisible="{Binding SearchScopeIndex, Converter={x:Static conv:IntEqualsConverter.Instance}, ConverterParameter=0}">
+          <TextBlock Text="Online Catalog Results"
+                     FontSize="16"
+                     FontWeight="Bold"
+                     IsVisible="{Binding SearchOnlineTracks.Count}" />
+          <ItemsControl ItemsSource="{Binding SearchOnlineTracks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackItemViewModel">
+                <ctrl:TrackRowView />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <StackPanel Spacing="8"
+                    IsVisible="{Binding SearchScopeIndex, Converter={x:Static conv:IntEqualsConverter.Instance}, ConverterParameter=1}">
+          <TextBlock Text="Online Catalog Results" FontSize="16" FontWeight="Bold" />
+          <ItemsControl ItemsSource="{Binding SearchOnlineTracks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackItemViewModel">
+                <ctrl:TrackRowView />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

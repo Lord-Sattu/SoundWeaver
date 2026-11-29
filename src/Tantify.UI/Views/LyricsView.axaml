@@ -1,0 +1,116 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:vm="using:Tantify.UI.ViewModels"
+              xmlns:svc="using:Tantify.UI.Services"
+              x:Class="Tantify.UI.Views.LyricsView"
+              x:DataType="vm:MainViewModel"
+              Background="Transparent"
+              Foreground="{DynamicResource TantifyTextBrush}">
+  <Panel>
+    <!-- 1. Realtime Acrylic Gaussian Blur Material -->
+    <ExperimentalAcrylicBorder IsHitTestVisible="False">
+      <ExperimentalAcrylicBorder.Material>
+        <ExperimentalAcrylicMaterial
+            TintColor="{DynamicResource TantifyGlassTintColor}"
+            TintOpacity="0.55"
+            MaterialOpacity="0.45"
+            FallbackColor="{DynamicResource TantifyGlassTintColor}" />
+      </ExperimentalAcrylicBorder.Material>
+    </ExperimentalAcrylicBorder>
+
+    <!-- 2. Translucent Frosted Glass Tint Surface -->
+    <Border Background="{DynamicResource TantifyPlayerBarBrush}"
+            IsHitTestVisible="False" />
+
+    <!-- 3. Lyrics Content -->
+    <Grid RowDefinitions="Auto,*">
+      <!-- Spotify Lyrics Top Bar -->
+      <Border Grid.Row="0"
+              Height="64"
+              Background="{DynamicResource TantifyPlayerBarBrush}"
+              BorderBrush="{DynamicResource TantifyGlassBorderBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="24,0"
+              PointerPressed="OnTopBarPointerPressed"
+              PointerReleased="OnTopBarPointerReleased">
+      <Grid ColumnDefinitions="42,*,Auto" ColumnSpacing="14" VerticalAlignment="Center">
+        <Border Grid.Column="0" Width="42" Height="42" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
+          <Panel>
+            <PathIcon Data="{StaticResource IconMusicNote}" Width="18" Height="18" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+            <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding CurrentTrack}" />
+          </Panel>
+        </Border>
+
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+          <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='Lyrics'}"
+                     FontWeight="Bold"
+                     FontSize="16"
+                     TextTrimming="CharacterEllipsis"
+                     MaxLines="1" />
+          <TextBlock Text="{Binding CurrentTrack.ArtistDisplay, FallbackValue='Select a song to load lyrics'}"
+                     FontSize="12.5"
+                     Foreground="{DynamicResource TantifyMutedTextBrush}"
+                     TextTrimming="CharacterEllipsis"
+                     MaxLines="1" />
+        </StackPanel>
+
+        <Button Grid.Column="2" Classes="iconBtn" Command="{Binding CloseLyricsViewCommand}" ToolTip.Tip="Close Lyrics View">
+          <PathIcon Data="{StaticResource IconWinClose}" Width="14" Height="14" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Spotify Scrolling Lyrics Canvas -->
+    <ScrollViewer x:Name="LyricsScrollViewer" Grid.Row="1" Padding="48,36,48,60" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="16" MaxWidth="820" HorizontalAlignment="Left">
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingLyrics}" Height="3" Margin="0,0,0,16" />
+
+        <TextBlock Text="{Binding LyricsStatus}"
+                   IsVisible="{Binding LyricsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   FontSize="16"
+                   Foreground="{DynamicResource TantifyMutedTextBrush}"
+                   TextWrapping="Wrap" />
+
+        <!-- Synced Lyrics Lines (Spotify Large Bold Style) -->
+        <ItemsControl x:Name="LyricsItemsControl" ItemsSource="{Binding SyncedLyrics}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:LyricLineViewModel">
+              <Button Classes="flatBtn"
+                      Margin="0,4"
+                      Padding="6,4"
+                      Click="OnLyricLineClicked">
+                <Panel>
+                  <!-- Active Line: Large 30px, Bold, High Contrast Highlight -->
+                  <TextBlock Text="{Binding Text}"
+                             TextWrapping="Wrap"
+                             FontSize="30"
+                             FontWeight="Black"
+                             Foreground="{DynamicResource TantifyAccentBrush}"
+                             IsVisible="{Binding IsActive}" />
+
+                  <!-- Inactive Lines: 22px, Muted Gray -->
+                  <TextBlock Text="{Binding Text}"
+                             TextWrapping="Wrap"
+                             FontSize="22"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource TantifyMutedTextBrush}"
+                             Opacity="0.65"
+                             IsVisible="{Binding !IsActive}" />
+                </Panel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Plain Lyrics Fallback -->
+        <TextBlock Text="{Binding PlainLyrics}"
+                   IsVisible="{Binding PlainLyrics, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   TextWrapping="Wrap"
+                   LineHeight="34"
+                   FontSize="20"
+                   FontWeight="SemiBold" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+  </Panel>
+</UserControl>

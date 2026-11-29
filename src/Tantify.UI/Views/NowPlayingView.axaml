@@ -1,0 +1,296 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:vm="using:Tantify.UI.ViewModels"
+              xmlns:models="using:Tantify.Core.Models"
+              xmlns:svc="using:Tantify.UI.Services"
+              xmlns:views="using:Tantify.UI.Views"
+              xmlns:conv="using:Tantify.UI.Converters"
+              x:Class="Tantify.UI.Views.NowPlayingView"
+              x:DataType="vm:MainViewModel"
+              Background="Transparent"
+              Foreground="{DynamicResource TantifyTextBrush}">
+  <Panel>
+    <!-- 1. Realtime Acrylic Gaussian Blur Material -->
+    <ExperimentalAcrylicBorder IsHitTestVisible="False">
+      <ExperimentalAcrylicBorder.Material>
+        <ExperimentalAcrylicMaterial
+            TintColor="{DynamicResource TantifyGlassTintColor}"
+            TintOpacity="0.55"
+            MaterialOpacity="0.45"
+            FallbackColor="{DynamicResource TantifyGlassTintColor}" />
+      </ExperimentalAcrylicBorder.Material>
+    </ExperimentalAcrylicBorder>
+
+    <!-- 2. Translucent Frosted Glass Tint Surface -->
+    <Border Background="{DynamicResource TantifyPlayerBarBrush}"
+            IsHitTestVisible="False" />
+
+    <!-- 3. Main Page Content -->
+    <Grid RowDefinitions="Auto,*">
+      <!-- Frosted Top Bar -->
+      <Border Grid.Row="0"
+              Height="64"
+              Background="{DynamicResource TantifyPlayerBarBrush}"
+              BorderBrush="{DynamicResource TantifyGlassBorderBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="24,0"
+              PointerPressed="OnTouchPointerPressed"
+              PointerReleased="OnTouchPointerReleased">
+      <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+        <Button Grid.Column="0" Classes="pill" Command="{Binding CloseNowPlayingCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Data="{StaticResource IconChevronDown}" Width="16" Height="16" />
+            <TextBlock Text="Back to App" FontWeight="SemiBold" />
+          </StackPanel>
+        </Button>
+
+        <!-- Stream Source Selector -->
+        <ComboBox Grid.Column="1"
+                  HorizontalAlignment="Center"
+                  ItemsSource="{Binding AvailableStreamOptions}"
+                  SelectedItem="{Binding CurrentSourcedTrack.SelectedSource, Mode=OneWay}"
+                  SelectionChanged="OnStreamOptionChanged"
+                  IsVisible="{Binding AvailableStreamOptions.Count}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="models:AudioStreamOption">
+              <TextBlock Text="{Binding DisplayLabel}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+          <Button Classes="accent"
+                  IsVisible="{Binding IsCurrentTrackOnline}"
+                  Command="{Binding EnqueueDownloadCurrentCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+              <TextBlock Text="Download" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Main Player + Synced Lyrics / Queue Section (Solid, Sharp) -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="32" Margin="36,24,36,36">
+      <!-- Left: Large Album Art, Metadata, and Transport Controls -->
+      <ScrollViewer Grid.Column="0"
+                    Grid.ColumnSpan="{Binding IsCompactLayout, Converter={x:Static conv:BoolToSpanConverter.Instance}}"
+                    VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    MaxWidth="440"
+                    Background="Transparent"
+                    PointerPressed="OnTouchPointerPressed"
+                    PointerReleased="OnTouchPointerReleased">
+          <!-- Large Album Art with Reduced Modern Radius -->
+          <Border Width="300"
+                  Height="300"
+                  CornerRadius="12"
+                  ClipToBounds="True"
+                  Background="{DynamicResource TantifyElevatedBrush}">
+            <Panel>
+              <PathIcon Data="{StaticResource IconMusicNote}" Width="72" Height="72" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+              <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding CurrentTrack}" />
+            </Panel>
+          </Border>
+
+          <!-- Song Title, Artist, and Like -->
+          <Grid ColumnDefinitions="*,46" ColumnSpacing="14">
+            <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+              <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='No Track Playing'}"
+                         FontSize="24"
+                         FontWeight="Black"
+                         TextTrimming="CharacterEllipsis"
+                         MaxLines="2" />
+              <TextBlock Text="{Binding CurrentTrack.ArtistDisplay, FallbackValue=''}"
+                         FontSize="16"
+                         Foreground="{DynamicResource TantifyMutedTextBrush}"
+                         TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="iconBtn" Width="44" Height="44" Command="{Binding ToggleLikeCurrentCommand}">
+              <Panel>
+                <PathIcon Data="{StaticResource IconHeartFilled}" Width="24" Height="24"
+                          Foreground="{DynamicResource TantifyAccentBrush}"
+                          IsVisible="{Binding IsCurrentTrackLiked}" />
+                <PathIcon Data="{StaticResource IconHeartOutline}" Width="24" Height="24"
+                          Foreground="{DynamicResource TantifyMutedTextBrush}"
+                          IsVisible="{Binding !IsCurrentTrackLiked}" />
+              </Panel>
+            </Button>
+          </Grid>
+
+          <TextBlock Text="{Binding PlayerError}"
+                     IsVisible="{Binding PlayerError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     Foreground="#FFFF6B6B"
+                     TextWrapping="Wrap" />
+
+          <!-- Seekbar & Timestamps (Box above play/pause buttons with subtle top padding) -->
+          <StackPanel Spacing="6" Margin="0,4,0,0">
+            <Slider Classes="playerSeek"
+                    Minimum="0"
+                    Maximum="{Binding DurationSeconds}"
+                    Value="{Binding PositionSeconds}"
+                    PointerPressed="OnSeekSliderPointerPressed"
+                    PointerMoved="OnSeekSliderPointerMoved"
+                    PointerReleased="OnSeekSliderPointerReleased" />
+            <Grid ColumnDefinitions="*,*">
+              <TextBlock Grid.Column="0" Text="{Binding PositionText}" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding DurationText}" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" HorizontalAlignment="Right" />
+            </Grid>
+          </StackPanel>
+
+          <!-- Transport Controls -->
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="22">
+            <Button Classes="iconBtn" Width="42" Height="42" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
+              <Panel>
+                <PathIcon Data="{StaticResource IconShuffle}" Width="20" Height="20"
+                          Foreground="{DynamicResource TantifyAccentBrush}"
+                          IsVisible="{Binding Shuffle}" />
+                <PathIcon Data="{StaticResource IconShuffle}" Width="20" Height="20"
+                          Foreground="{DynamicResource TantifyMutedTextBrush}"
+                          IsVisible="{Binding !Shuffle}" />
+              </Panel>
+            </Button>
+
+            <Button Classes="iconBtn" Width="46" Height="46" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous">
+              <PathIcon Data="{StaticResource IconPrev}" Width="24" Height="24" />
+            </Button>
+
+            <Button Classes="accent circlePlay"
+                    Width="60"
+                    Height="60"
+                    CornerRadius="30"
+                    Padding="0"
+                    Command="{Binding TogglePlayPauseCommand}">
+              <Panel>
+                <PathIcon Data="{StaticResource IconPause}" Width="26" Height="26" Foreground="{DynamicResource TantifyAccentOnBrush}" IsVisible="{Binding IsPlaying}" />
+                <PathIcon Data="{StaticResource IconPlay}" Width="26" Height="26" Margin="2,0,0,0" Foreground="{DynamicResource TantifyAccentOnBrush}" IsVisible="{Binding !IsPlaying}" />
+              </Panel>
+            </Button>
+
+            <Button Classes="iconBtn" Width="46" Height="46" Command="{Binding NextCommand}" ToolTip.Tip="Next">
+              <PathIcon Data="{StaticResource IconNext}" Width="24" Height="24" />
+            </Button>
+
+            <Button Classes="iconBtn" Width="42" Height="42" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
+              <Panel>
+                <PathIcon Data="{StaticResource IconRepeat}" Width="20" Height="20"
+                          Foreground="{DynamicResource TantifyAccentBrush}"
+                          IsVisible="{Binding IsRepeatActive}" />
+                <PathIcon Data="{StaticResource IconRepeat}" Width="20" Height="20"
+                          Foreground="{DynamicResource TantifyMutedTextBrush}"
+                          IsVisible="{Binding !IsRepeatActive}" />
+              </Panel>
+            </Button>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Right: Dedicated Synced Lyrics & Queue Canvas (Integrated on Modal) -->
+      <Border Grid.Column="1"
+              Classes="card"
+              CornerRadius="10"
+              Padding="20"
+              Background="{DynamicResource TantifyGlassBgBrush}"
+              BorderBrush="{DynamicResource TantifyGlassBorderBrush}"
+              BorderThickness="1"
+              IsVisible="{Binding !IsCompactLayout}">
+        <Grid RowDefinitions="Auto,*">
+          <!-- Segmented Header: Lyrics & Up Next Queue -->
+          <Grid Grid.Row="0" ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,0,0,16">
+            <Button Grid.Column="0" Classes="pill" Classes.active="{Binding ShowLyricsTab}" Click="OnLyricsTabClicked">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                <PathIcon Data="{StaticResource IconMicrophone}" Width="14" Height="14" />
+                <TextBlock Text="Lyrics" FontWeight="Bold" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="1" Classes="pill" Classes.active="{Binding ShowQueueTab}" Click="OnQueueTabClicked">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                <PathIcon Data="{StaticResource IconQueue}" Width="14" Height="14" />
+                <TextBlock Text="Up Next Queue" FontWeight="Bold" />
+              </StackPanel>
+            </Button>
+          </Grid>
+
+          <!-- 1. Dedicated Spotify-Style Synced Lyrics View (Primary Default) -->
+          <ScrollViewer x:Name="ModalLyricsScrollViewer" Grid.Row="1" IsVisible="{Binding ShowLyricsTab}" VerticalScrollBarVisibility="Auto" Padding="12,4">
+            <StackPanel Spacing="16">
+              <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingLyrics}" Height="3" Margin="0,0,0,8" />
+              <TextBlock Text="{Binding LyricsStatus}"
+                         IsVisible="{Binding LyricsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                         FontSize="15"
+                         Foreground="{DynamicResource TantifyMutedTextBrush}"
+                         TextWrapping="Wrap" />
+
+              <!-- Synced Lines (Large bold Spotify highlight style) -->
+              <ItemsControl x:Name="ModalLyricsItemsControl" ItemsSource="{Binding SyncedLyrics}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LyricLineViewModel">
+                    <Button Classes="flatBtn" Padding="6,6" Margin="0,3" Click="OnLyricLineClicked">
+                      <Panel>
+                        <!-- Active Line: 22px Bold Accent -->
+                        <TextBlock Text="{Binding Text}"
+                                   TextWrapping="Wrap"
+                                   FontSize="22"
+                                   FontWeight="Black"
+                                   Foreground="{DynamicResource TantifyAccentBrush}"
+                                   IsVisible="{Binding IsActive}" />
+                        <!-- Inactive Line: 16px Clean Opacity -->
+                        <TextBlock Text="{Binding Text}"
+                                   TextWrapping="Wrap"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Opacity="0.5"
+                                   IsVisible="{Binding !IsActive}" />
+                      </Panel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- Plain Lyrics Fallback -->
+              <TextBlock Text="{Binding PlainLyrics}"
+                         IsVisible="{Binding PlainLyrics, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                         TextWrapping="Wrap"
+                         LineHeight="28"
+                         FontSize="15"
+                         Foreground="{DynamicResource TantifyTextBrush}" />
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- 2. Up Next Queue View -->
+          <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowQueueTab}" VerticalScrollBarVisibility="Auto" Padding="4">
+            <ItemsControl ItemsSource="{Binding QueueItems}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:TrackItemViewModel">
+                  <Border Classes="card" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                    <Grid ColumnDefinitions="42,*,34" ColumnSpacing="12">
+                      <Border Grid.Column="0" Width="42" Height="42" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
+                        <Panel>
+                          <PathIcon Data="{StaticResource IconMusicNote}" Width="16" Height="16" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                          <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding Track}" />
+                        </Panel>
+                      </Border>
+                      <Button Grid.Column="1" Classes="flatBtn" Click="OnJumpQueueClicked">
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                          <TextBlock Text="{Binding ArtistDisplay}" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        </StackPanel>
+                      </Button>
+                      <Button Grid.Column="2" Classes="iconBtn" Width="32" Height="32" Click="OnRemoveQueueClicked" ToolTip.Tip="Remove from Queue">
+                        <PathIcon Data="{StaticResource IconWinClose}" Width="11" Height="11" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+  </Panel>
+</UserControl>

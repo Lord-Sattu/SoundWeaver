@@ -1,0 +1,96 @@
+# ====================================================================
+# Build & Output Directories
+# ====================================================================
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+[Pp]ublish/
+[Dd]ist/
+[Tt]est[Rr]esults/
+[Cc]overage/
+
+# Android Specific Build Artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+lp/
+flat/
+flata/
+stamp/
+designtime/
+android-arm64/
+android-x64/
+
+# Keystores & Signing Keys
+*.keystore
+*.jks
+*.pfx
+*.p12
+
+# ====================================================================
+# IDEs & Developer Tooling
+# ====================================================================
+# Visual Studio
+.vs/
+*.user
+*.userprefs
+*.suo
+*.sln.docstates
+*.userosscache
+UpgradeLog.htm
+UpgradeLog.XML
+
+# Visual Studio Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# JetBrains Rider / IntelliJ IDEA
+.idea/
+*.sln.iml
+
+# ====================================================================
+# .NET & Package Managers
+# ====================================================================
+packages/
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.assets.json
+
+# Local Databases & Caches
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Logs & Diagnostics
+*.log
+*.dmp
+*.crash
+*.trx
+
+# ====================================================================
+# Operating System Junk
+# ====================================================================
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+[Dd]esktop.ini
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Linux
+*~
+.fuse_hidden*
+.directory
