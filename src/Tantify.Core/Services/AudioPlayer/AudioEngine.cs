@@ -46,8 +46,11 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _player;
+    private readonly SemaphoreSlim _vlcLock = new(1, 1);
     private Media? _currentMedia;
     private long _lastPositionTickMs;
+    private long _playOpenGen;
+    private volatile bool _disposed;
 
     public LibVlcAudioEngine()
     {
@@ -65,27 +68,55 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
 
         _player.Playing += (_, _) =>
         {
+            if (_disposed) return;
             BufferingChanged?.Invoke(false);
             PlayingChanged?.Invoke(true);
         };
-        _player.Paused += (_, _) => PlayingChanged?.Invoke(false);
-        _player.Stopped += (_, _) => PlayingChanged?.Invoke(false);
+        _player.Paused += (_, _) =>
+        {
+            if (!_disposed) PlayingChanged?.Invoke(false);
+        };
+        _player.Stopped += (_, _) =>
+        {
+            if (!_disposed) PlayingChanged?.Invoke(false);
+        };
+        // Offload error and EndReached off LibVLC's native event-manager thread:
+        // calling MediaPlayer.Play/Stop/Seek synchronously inside LibVLC callbacks deadlocks native LibVLC mutexes.
         _player.EncounteredError += (_, _) =>
         {
-            BufferingChanged?.Invoke(false);
-            PlayingChanged?.Invoke(false);
-            PlaybackFailed?.Invoke("LibVLC encountered an error opening the audio stream.");
+            if (_disposed) return;
+            _ = Task.Run(() =>
+            {
+                if (_disposed) return;
+                BufferingChanged?.Invoke(false);
+                PlayingChanged?.Invoke(false);
+                PlaybackFailed?.Invoke("LibVLC encountered an error opening the audio stream.");
+            });
         };
-        _player.Buffering += (_, e) => BufferingChanged?.Invoke(e.Cache < 100f);
+        _player.Buffering += (_, e) =>
+        {
+            if (!_disposed) BufferingChanged?.Invoke(e.Cache < 100f);
+        };
         _player.TimeChanged += (_, e) =>
         {
+            if (_disposed) return;
             var now = Environment.TickCount64;
             if (now - _lastPositionTickMs < 400) return;
             _lastPositionTickMs = now;
             PositionChanged?.Invoke(TimeSpan.FromMilliseconds(Math.Max(0, e.Time)));
         };
-        _player.LengthChanged += (_, e) => DurationChanged?.Invoke(TimeSpan.FromMilliseconds(Math.Max(0, e.Length)));
-        _player.EndReached += (_, _) => MediaEnded?.Invoke();
+        _player.LengthChanged += (_, e) =>
+        {
+            if (!_disposed) DurationChanged?.Invoke(TimeSpan.FromMilliseconds(Math.Max(0, e.Length)));
+        };
+        _player.EndReached += (_, _) =>
+        {
+            if (_disposed) return;
+            _ = Task.Run(() =>
+            {
+                if (!_disposed) MediaEnded?.Invoke();
+            });
+        };
     }
 
     private static void InitializeLibVlcCore()
@@ -127,50 +158,135 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
 
     public Task OpenAndPlayAsync(string uri)
     {
-        Media media;
-        if (uri.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
-        {
-            media = new Media(_libVlc, new Uri(uri));
-        }
-        else
-        {
-            media = new Media(_libVlc, uri, FromType.FromLocation);
-            media.AddOption($":http-user-agent={BrowserUserAgent}");
-            media.AddOption(":http-referrer=https://www.youtube.com/");
-            media.AddOption(":network-caching=3000");
-        }
+        if (_disposed || string.IsNullOrWhiteSpace(uri))
+            return Task.CompletedTask;
 
-        _currentMedia?.Dispose();
-        _currentMedia = media;
-        _player.Play(media);
-        return Task.CompletedTask;
+        var gen = Interlocked.Increment(ref _playOpenGen);
+        return Task.Run(async () =>
+        {
+            await _vlcLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (_disposed || gen != Volatile.Read(ref _playOpenGen))
+                    return;
+
+                Media media;
+                if (uri.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+                {
+                    media = new Media(_libVlc, new Uri(uri));
+                }
+                else
+                {
+                    media = new Media(_libVlc, uri, FromType.FromLocation);
+                    media.AddOption($":http-user-agent={BrowserUserAgent}");
+                    media.AddOption(":http-referrer=https://www.youtube.com/");
+                    media.AddOption(":network-caching=3000");
+                }
+
+                var oldMedia = _currentMedia;
+                _currentMedia = media;
+                _player.Play(media);
+                try { oldMedia?.Dispose(); } catch { }
+            }
+            catch (Exception ex)
+            {
+                if (!_disposed)
+                    PlaybackFailed?.Invoke($"LibVLC open failed: {ex.Message}");
+            }
+            finally
+            {
+                _vlcLock.Release();
+            }
+        });
     }
 
     public void TogglePlayPause()
     {
-        if (_player.IsPlaying) _player.Pause();
-        else _player.Play();
+        if (_disposed) return;
+        _ = Task.Run(async () =>
+        {
+            await _vlcLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (_disposed) return;
+                if (_player.IsPlaying) _player.Pause();
+                else _player.Play();
+            }
+            catch { }
+            finally { _vlcLock.Release(); }
+        });
     }
 
-    public void Pause() => _player.Pause();
-    public void Play() => _player.Play();
+    public void Pause()
+    {
+        if (_disposed) return;
+        _ = Task.Run(async () =>
+        {
+            await _vlcLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!_disposed) _player.Pause();
+            }
+            catch { }
+            finally { _vlcLock.Release(); }
+        });
+    }
+
+    public void Play()
+    {
+        if (_disposed) return;
+        _ = Task.Run(async () =>
+        {
+            await _vlcLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!_disposed) _player.Play();
+            }
+            catch { }
+            finally { _vlcLock.Release(); }
+        });
+    }
 
     public void Seek(TimeSpan position)
     {
+        if (_disposed) return;
         _lastPositionTickMs = 0;
-        _player.Time = (long)Math.Max(0, position.TotalMilliseconds);
+        var targetMs = (long)Math.Max(0, position.TotalMilliseconds);
+        _ = Task.Run(async () =>
+        {
+            await _vlcLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!_disposed) _player.Time = targetMs;
+            }
+            catch { }
+            finally { _vlcLock.Release(); }
+        });
     }
 
     public void SetVolume(int volumePercent)
     {
-        _player.Volume = Math.Clamp(volumePercent, 0, 100);
+        if (_disposed) return;
+        var clamped = Math.Clamp(volumePercent, 0, 100);
+        try { _player.Volume = clamped; } catch { }
     }
 
     public void Dispose()
     {
-        _currentMedia?.Dispose();
-        _player.Dispose();
-        _libVlc.Dispose();
+        _disposed = true;
+        _vlcLock.Wait(500);
+        try
+        {
+            try { _currentMedia?.Dispose(); } catch { }
+            _currentMedia = null;
+            try { _player.Dispose(); } catch { }
+            try { _libVlc.Dispose(); } catch { }
+        }
+        finally
+        {
+            try { _vlcLock.Release(); } catch { }
+            _vlcLock.Dispose();
+        }
     }
 }
 
@@ -316,10 +432,10 @@ public sealed class TantifyAudioPlayer : IDisposable
     private bool _preferOffline = true;
     private IReadOnlyDictionary<string, string> _downloadedPaths = new Dictionary<string, string>();
     private int _playRequestNonce;
+    private int _lastHandledEndedNonce = -1;
     private CancellationTokenSource? _loadCts;
     private int _upNextSyncNonce;
     private CancellationTokenSource? _upNextSyncCts;
-    private int _isAutoplaying;
     private readonly HashSet<string> _autoplayTrackIds = new();
     private readonly HashSet<string> _playedTrackIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<TantifyTrack> _playedHistory = new();
@@ -341,10 +457,18 @@ public sealed class TantifyAudioPlayer : IDisposable
         {
             if (dur > TimeSpan.Zero) Emit(_snapshot with { Duration = dur });
         };
-        _engine.MediaEnded += () => _ = HandleMediaEndedAsync();
+        _engine.MediaEnded += () =>
+        {
+            var endedNonce = Volatile.Read(ref _playRequestNonce);
+            _ = Task.Run(() => HandleMediaEndedAsync(endedNonce));
+        };
         if (_engine is IErrorReportingAudioEngine errorEngine)
         {
-            errorEngine.PlaybackFailed += msg => _ = HandlePlaybackFailedAsync(msg);
+            errorEngine.PlaybackFailed += msg =>
+            {
+                var failedNonce = Volatile.Read(ref _playRequestNonce);
+                _ = Task.Run(() => HandlePlaybackFailedAsync(msg, failedNonce));
+            };
         }
         _engine.SetVolume((int)Math.Round(_snapshot.Volume * 100));
     }
@@ -518,9 +642,10 @@ public sealed class TantifyAudioPlayer : IDisposable
         }
     }
 
-    private async Task HandlePlaybackFailedAsync(string errorMessage)
+    private async Task HandlePlaybackFailedAsync(string errorMessage, int failedNonce)
     {
-        var nonce = _playRequestNonce;
+        var nonce = Volatile.Read(ref _playRequestNonce);
+        if (failedNonce != nonce) return;
         var sourced = _snapshot.CurrentSourcedTrack;
         var track = _snapshot.CurrentTrack;
         if (sourced is null || track is null || sourced.SelectedSource.IsLocalFile)
@@ -772,12 +897,20 @@ public sealed class TantifyAudioPlayer : IDisposable
         }
     }
 
-    private async Task HandleMediaEndedAsync()
+    private async Task HandleMediaEndedAsync(int endedNonce)
     {
+        if (endedNonce != Volatile.Read(ref _playRequestNonce))
+            return;
+        if (_snapshot.IsResolving)
+            return;
+        if (Interlocked.Exchange(ref _lastHandledEndedNonce, endedNonce) == endedNonce)
+            return;
+
         if (_snapshot.RepeatMode == PlaybackRepeatMode.One && _snapshot.CurrentIndex >= 0)
         {
             if (_snapshot.CurrentSourcedTrack is { } current && !current.SelectedSource.IsExpired)
             {
+                Interlocked.Exchange(ref _lastHandledEndedNonce, -1);
                 Seek(TimeSpan.Zero);
                 _engine.Play();
             }

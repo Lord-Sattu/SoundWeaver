@@ -276,7 +276,10 @@ public sealed class AndroidMediaAudioEngine :
         _isPlaying = false;
         _positionTimer.Stop();
         PlayingChanged?.Invoke(false);
-        MediaEnded?.Invoke();
+        _ = Task.Run(() =>
+        {
+            if (!_disposed) MediaEnded?.Invoke();
+        });
     }
 
     public bool OnError(global::Android.Media.MediaPlayer? mp, MediaError what, int extra)

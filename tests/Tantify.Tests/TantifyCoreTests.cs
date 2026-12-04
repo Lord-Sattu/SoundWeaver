@@ -464,4 +464,31 @@ public sealed class TantifyCoreTests
         Assert.Equal(["rec_b1", "rec_b2"], upNextAfterB);
         Assert.DoesNotContain(upNextAfterB, id => id is "rec_a1" or "rec_a2");
     }
+
+    [Fact]
+    public async Task MediaEnded_AdvancesCleanlyWithoutDoubleSkipping()
+    {
+        var fakeEngine = new FakeAudioEngine();
+        var fakePlugin = new PerTrackFakeAudioPlugin();
+        var registry = new PluginRegistry(audioPlugins: [fakePlugin]);
+        using var player = new TantifyAudioPlayer(registry, fakeEngine)
+        {
+            AutoplaySimilarMusic = false
+        };
+
+        var t1 = new TantifyTrack { Id = "end_1", Title = "First", Artists = [new ArtistSummary("a1", "One")] };
+        var t2 = new TantifyTrack { Id = "end_2", Title = "Second", Artists = [new ArtistSummary("a2", "Two")] };
+        var t3 = new TantifyTrack { Id = "end_3", Title = "Third", Artists = [new ArtistSummary("a3", "Three")] };
+
+        await player.PlayTracksAsync([t1, t2, t3]);
+        Assert.Equal("end_1", player.Snapshot.CurrentTrack?.Id);
+
+        // Duplicate MediaEnded callbacks for the same active track must advance exactly once
+        fakeEngine.TriggerEnded();
+        fakeEngine.TriggerEnded();
+        await Task.Delay(80);
+
+        Assert.Equal("end_2", player.Snapshot.CurrentTrack?.Id);
+        Assert.Equal("https://stream.example/end_2.m4a", fakeEngine.LastOpenedUri);
+    }
 }
