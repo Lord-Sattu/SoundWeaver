@@ -29,49 +29,73 @@ Available from [GitHub Releases](https://github.com/fluxx-wave/Tantify/releases)
 
 ---
 
-## 📸 Screenshots & Showcase
+## 🖥️ Windows Desktop Showcase
 
-### 1. Home Dashboard & Dynamic Discovery
-Stream curated mixes, real-time charts, and genre/language recommendations with pull-to-refresh discovery and zero startup lag.
+### 1. Home Dashboard & Adaptive Ambient Miniplayer
+Stream curated mixes, recently played albums, and regional trending charts paired with a thumbnail-driven adaptive ambient bottom player bar.
 
 <div align="center">
-  <img src="imgs/Screenshot%202026-11-29%20135319.png" alt="Home Dashboard" width="900" />
+  <img src="imgs/Screenshot%202026-12-04%20230717.png" alt="SoundWeaver Desktop Home Dashboard" width="900" />
 </div>
 
 ---
 
-### 2. YouTube-Style Adaptive Ambient Mode & Synced Lyrics
-On Windows Desktop, **Now Playing** and the bottom miniplayer adapt across the entire viewport to each track's artwork palette and blurred glow—paired with live word-for-word synced lyrics (`LRCLIB`) and dynamic per-track **Up Next** synchronization. On Android, Now Playing features **Full-Bleed Canvas Art** and **Live Lyrics Focus**.
+### 2. YouTube-Style Adaptive Ambient Now Playing & Live Lyrics
+Whole-page adaptive ambient color extraction and Gaussian-blurred artwork bleed synchronized across the viewport with live `LRCLIB` synced lyrics, `Ambient On/Off` toggle, and per-song **Up Next Queue** synchronization.
 
 <div align="center">
-  <img src="imgs/Screenshot%202026-11-29%20135413.png" alt="Now Playing & Synced Lyrics" width="900" />
+  <img src="imgs/Screenshot%202026-12-04%20230820.png" alt="SoundWeaver Desktop Now Playing Ambient Mode" width="900" />
 </div>
 
 ---
 
-### 3. Universal Search Engine
-Lightning-fast multi-source search across curated online catalogs and local files with source tags and instant playback.
+### 3. Universal Multi-Source Search
+Instant search across curated online catalogs and local tracks with source tags (`JioSaavn`, etc.), quick playback, and adaptive ambient miniplayer controls.
 
 <div align="center">
-  <img src="imgs/universal%20search.png" alt="Universal Search" width="900" />
+  <img src="imgs/Screenshot%202026-12-04%20230957.png" alt="SoundWeaver Desktop Universal Search" width="900" />
 </div>
 
 ---
 
-### 4. Offline Downloads & Library Manager
-Download any song in high quality for offline listening into a shared `Music/SoundWeaver` folder with active progress tracking, album art, and offline playback.
+### 4. Offline Downloads & Local Music Library
+Unified downloads view (`OFFLINE` badges, `Play Offline`) stored in a shared `Music/SoundWeaver` folder, plus local folder scanning (`MP3`, `FLAC`, `M4A`, `Opus`, `OGG`, `WAV`).
 
 <div align="center">
-  <img src="imgs/Screenshot%202026-11-29%20135558.png" alt="Offline Downloads & Library" width="900" />
+  <img src="imgs/Screenshot%202026-12-04%20231015.png" alt="SoundWeaver Desktop Offline Downloads" width="900" />
+</div>
+
+<div align="center">
+  <img src="imgs/Screenshot%202026-12-04%20231037.png" alt="SoundWeaver Desktop Local Music Library" width="900" />
 </div>
 
 ---
 
-### 5. Adaptive Themes & Launcher Icon Presets
-Switch between System, Dark, and Light modes plus **Adaptive**, **Circle**, **Square**, and **Rounded Square** icon presets directly from Settings.
+## 📱 Android App Showcase
 
 <div align="center">
-  <img src="imgs/Screenshot%202026-11-29%20101050.png" alt="Light Theme Interface" width="900" />
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <strong>Home Dashboard (Light Theme)</strong><br/><br/>
+        <img src="imgs/Screenshot%202026-12-03%20221138.png" alt="Android Home Dashboard" width="280" />
+      </td>
+      <td align="center" width="50%">
+        <strong>Universal Search & Source Tags</strong><br/><br/>
+        <img src="imgs/Screenshot%202026-12-03%20221811.png" alt="Android Search Results" width="280" />
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="50%">
+        <strong>Full-Bleed Canvas Art Now Playing</strong><br/><br/>
+        <img src="imgs/Screenshot%202026-12-03%20221627.png" alt="Android Canvas Mode Now Playing" width="280" />
+      </td>
+      <td align="center" width="50%">
+        <strong>Live Lyrics Focus</strong><br/><br/>
+        <img src="imgs/Screenshot%202026-12-03%20221701.png" alt="Android Live Lyrics Focus" width="280" />
+      </td>
+    </tr>
+  </table>
 </div>
 
 ---
