@@ -52,4 +52,6 @@ public interface IMetadataPlugin
     Task<IReadOnlyList<TantifyTrack>> GetArtistTopTracksAsync(
         ArtistSummary artist,
         CancellationToken cancellationToken = default);
+
+    void ClearCache() { }
 }

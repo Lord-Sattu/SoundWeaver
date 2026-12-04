@@ -12,6 +12,7 @@ public partial class App : Application
 {
     public static Func<Window?, IPlatformServices>? PlatformServicesFactory { get; set; }
     public static Func<MainViewModel, Window>? DesktopWindowFactory { get; set; }
+    public static MainViewModel? CurrentMainViewModel { get; private set; }
 
     public override void Initialize()
     {
@@ -30,9 +31,10 @@ public partial class App : Application
             else
             {
                 var vm = new MainViewModel();
+                CurrentMainViewModel = vm;
                 var window = new Window
                 {
-                    Title = "TantiTunes",
+                    Title = "SoundWeaver",
                     Width = 1280,
                     Height = 820,
                     Content = new MainView { DataContext = vm }
@@ -43,10 +45,27 @@ public partial class App : Application
         }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView)
         {
-            var platform = PlatformServicesFactory?.Invoke(null) ?? new NullPlatformServices();
-            var vm = new MainViewModel(platform);
-            singleView.MainView = new MainView { DataContext = vm };
-            _ = vm.InitializeAsync();
+            try
+            {
+                var platform = PlatformServicesFactory?.Invoke(null) ?? new NullPlatformServices();
+                var vm = new MainViewModel(platform);
+                CurrentMainViewModel = vm;
+                singleView.MainView = new MainView { DataContext = vm };
+                _ = vm.InitializeAsync();
+            }
+            catch (Exception ex)
+            {
+                singleView.MainView = new ContentControl
+                {
+                    Content = new TextBlock
+                    {
+                        Text = $"Startup error: {ex.Message}\n{ex.StackTrace}",
+                        Margin = new Thickness(24),
+                        Foreground = Avalonia.Media.Brushes.White,
+                        TextWrapping = Avalonia.Media.TextWrapping.Wrap
+                    }
+                };
+            }
         }
 
         base.OnFrameworkInitializationCompleted();

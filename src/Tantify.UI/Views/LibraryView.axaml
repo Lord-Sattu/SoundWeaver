@@ -112,12 +112,12 @@
         <!-- Tab 1: Liked Songs -->
         <StackPanel Spacing="12"
                     IsVisible="{Binding LibraryTabIndex, Converter={x:Static conv:IntEqualsConverter.Instance}, ConverterParameter=1}">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Text="Liked Tracks" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Grid.Column="0" Text="Favourites" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap" />
             <Button Grid.Column="1" Classes="accent" Command="{Binding PlayAllLikedCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconPlay}" Width="13" Height="13" Foreground="{DynamicResource TantifyAccentOnBrush}" />
-                <TextBlock Text="Play All Liked" />
+                <TextBlock Text="Play All" />
               </StackPanel>
             </Button>
           </Grid>
@@ -197,8 +197,8 @@
             </ItemsControl>
           </StackPanel>
 
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Text="Offline Downloads" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Grid.Column="0" Text="Downloads" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap" />
             <Button Grid.Column="1" Classes="accent" Command="{Binding PlayAllDownloadsCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconPlay}" Width="13" Height="13" Foreground="{DynamicResource TantifyAccentOnBrush}" />

@@ -29,18 +29,25 @@ public interface IAudioEngine : IDisposable
     void SetVolume(int volumePercent);
 }
 
+public interface IErrorReportingAudioEngine : IAudioEngine
+{
+    event Action<string>? PlaybackFailed;
+}
+
 /// <summary>
 /// Cross-platform LibVLCSharp audio engine (Windows + Android).
 /// Configured with browser user-agent and network buffering to reliably stream
 /// YouTube (googlevideo), JioSaavn, Piped, Invidious, and local audio.
 /// </summary>
-public sealed class LibVlcAudioEngine : IAudioEngine
+public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
 {
     private const string BrowserUserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _player;
+    private Media? _currentMedia;
+    private long _lastPositionTickMs;
 
     public LibVlcAudioEngine()
     {
@@ -67,9 +74,16 @@ public sealed class LibVlcAudioEngine : IAudioEngine
         {
             BufferingChanged?.Invoke(false);
             PlayingChanged?.Invoke(false);
+            PlaybackFailed?.Invoke("LibVLC encountered an error opening the audio stream.");
         };
         _player.Buffering += (_, e) => BufferingChanged?.Invoke(e.Cache < 100f);
-        _player.TimeChanged += (_, e) => PositionChanged?.Invoke(TimeSpan.FromMilliseconds(Math.Max(0, e.Time)));
+        _player.TimeChanged += (_, e) =>
+        {
+            var now = Environment.TickCount64;
+            if (now - _lastPositionTickMs < 400) return;
+            _lastPositionTickMs = now;
+            PositionChanged?.Invoke(TimeSpan.FromMilliseconds(Math.Max(0, e.Time)));
+        };
         _player.LengthChanged += (_, e) => DurationChanged?.Invoke(TimeSpan.FromMilliseconds(Math.Max(0, e.Length)));
         _player.EndReached += (_, _) => MediaEnded?.Invoke();
     }
@@ -95,7 +109,11 @@ public sealed class LibVlcAudioEngine : IAudioEngine
         }
         catch { }
 
-        LibVLCSharp.Shared.Core.Initialize();
+        try
+        {
+            LibVLCSharp.Shared.Core.Initialize();
+        }
+        catch { }
     }
 
     public event Action<bool>? PlayingChanged;
@@ -103,6 +121,7 @@ public sealed class LibVlcAudioEngine : IAudioEngine
     public event Action<TimeSpan>? PositionChanged;
     public event Action<TimeSpan>? DurationChanged;
     public event Action? MediaEnded;
+    public event Action<string>? PlaybackFailed;
 
     public bool IsPlaying => _player.IsPlaying;
 
@@ -121,6 +140,8 @@ public sealed class LibVlcAudioEngine : IAudioEngine
             media.AddOption(":network-caching=3000");
         }
 
+        _currentMedia?.Dispose();
+        _currentMedia = media;
         _player.Play(media);
         return Task.CompletedTask;
     }
@@ -136,6 +157,7 @@ public sealed class LibVlcAudioEngine : IAudioEngine
 
     public void Seek(TimeSpan position)
     {
+        _lastPositionTickMs = 0;
         _player.Time = (long)Math.Max(0, position.TotalMilliseconds);
     }
 
@@ -146,8 +168,107 @@ public sealed class LibVlcAudioEngine : IAudioEngine
 
     public void Dispose()
     {
+        _currentMedia?.Dispose();
         _player.Dispose();
         _libVlc.Dispose();
+    }
+}
+
+/// <summary>
+/// Background-initialized audio engine proxy so app startup never blocks the UI thread
+/// while native LibVLC libraries load.
+/// </summary>
+public sealed class DeferredAudioEngine : IErrorReportingAudioEngine
+{
+    private readonly SemaphoreSlim _initLock = new(1, 1);
+    private IAudioEngine? _inner;
+    private int _pendingVolume = 85;
+    private bool _disposed;
+
+    public event Action<bool>? PlayingChanged;
+    public event Action<bool>? BufferingChanged;
+    public event Action<TimeSpan>? PositionChanged;
+    public event Action<TimeSpan>? DurationChanged;
+    public event Action? MediaEnded;
+    public event Action<string>? PlaybackFailed;
+
+    public bool IsPlaying => _inner?.IsPlaying ?? false;
+
+    public void WarmupInBackground()
+    {
+        _ = Task.Run(async () =>
+        {
+            try { await GetOrCreateInnerAsync(); } catch { }
+        });
+    }
+
+    private async Task<IAudioEngine> GetOrCreateInnerAsync()
+    {
+        if (_inner is { } ready) return ready;
+
+        await _initLock.WaitAsync();
+        try
+        {
+            if (_inner is not null) return _inner;
+            if (_disposed) return new NullAudioEngine();
+
+            IAudioEngine created = await Task.Run<IAudioEngine>(() =>
+            {
+                try { return new LibVlcAudioEngine(); }
+                catch (Exception ex)
+                {
+                    PlaybackFailed?.Invoke($"Audio engine init failed: {ex.Message}");
+                    return new NullAudioEngine();
+                }
+            });
+
+            created.PlayingChanged += p => PlayingChanged?.Invoke(p);
+            created.BufferingChanged += b => BufferingChanged?.Invoke(b);
+            created.PositionChanged += pos => PositionChanged?.Invoke(pos);
+            created.DurationChanged += dur => DurationChanged?.Invoke(dur);
+            created.MediaEnded += () => MediaEnded?.Invoke();
+            if (created is IErrorReportingAudioEngine errEngine)
+            {
+                errEngine.PlaybackFailed += msg => PlaybackFailed?.Invoke(msg);
+            }
+            created.SetVolume(_pendingVolume);
+
+            _inner = created;
+            return created;
+        }
+        finally
+        {
+            _initLock.Release();
+        }
+    }
+
+    public async Task OpenAndPlayAsync(string uri)
+    {
+        var engine = await GetOrCreateInnerAsync();
+        await engine.OpenAndPlayAsync(uri);
+    }
+
+    public void TogglePlayPause()
+    {
+        if (_inner is not null) _inner.TogglePlayPause();
+        else _ = GetOrCreateInnerAsync().ContinueWith(t => { if (t.IsCompletedSuccessfully) t.Result.TogglePlayPause(); });
+    }
+
+    public void Pause() => _inner?.Pause();
+    public void Play() => _inner?.Play();
+    public void Seek(TimeSpan position) => _inner?.Seek(position);
+
+    public void SetVolume(int volumePercent)
+    {
+        _pendingVolume = Math.Clamp(volumePercent, 0, 100);
+        _inner?.SetVolume(_pendingVolume);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _inner?.Dispose();
+        _initLock.Dispose();
     }
 }
 
@@ -195,11 +316,23 @@ public sealed class TantifyAudioPlayer : IDisposable
     private bool _preferOffline = true;
     private IReadOnlyDictionary<string, string> _downloadedPaths = new Dictionary<string, string>();
     private int _playRequestNonce;
+    private CancellationTokenSource? _loadCts;
+    private int _upNextSyncNonce;
+    private CancellationTokenSource? _upNextSyncCts;
+    private int _isAutoplaying;
+    private readonly HashSet<string> _autoplayTrackIds = new();
+    private readonly HashSet<string> _playedTrackIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<TantifyTrack> _playedHistory = new();
+    private int _fallbackAttemptCount;
+    private readonly HashSet<string> _failedStreamUrls = new(StringComparer.OrdinalIgnoreCase);
+
+    public static Func<IAudioEngine>? DefaultEngineFactory { get; set; }
+    public bool AutoplaySimilarMusic { get; set; } = true;
 
     public TantifyAudioPlayer(PluginRegistry registry, IAudioEngine? engine = null)
     {
         _registry = registry;
-        _engine = engine ?? new LibVlcAudioEngine();
+        _engine = engine ?? CreateDefaultEngine();
 
         _engine.PlayingChanged += p => Emit(_snapshot with { IsPlaying = p });
         _engine.BufferingChanged += b => Emit(_snapshot with { IsBuffering = b });
@@ -209,6 +342,10 @@ public sealed class TantifyAudioPlayer : IDisposable
             if (dur > TimeSpan.Zero) Emit(_snapshot with { Duration = dur });
         };
         _engine.MediaEnded += () => _ = HandleMediaEndedAsync();
+        if (_engine is IErrorReportingAudioEngine errorEngine)
+        {
+            errorEngine.PlaybackFailed += msg => _ = HandlePlaybackFailedAsync(msg);
+        }
         _engine.SetVolume((int)Math.Round(_snapshot.Volume * 100));
     }
 
@@ -228,6 +365,39 @@ public sealed class TantifyAudioPlayer : IDisposable
         _downloadedPaths = downloadedPaths;
     }
 
+    public void SeedPlayedHistory(IEnumerable<TantifyTrack> history)
+    {
+        foreach (var t in history)
+        {
+            RecordPlayedTrack(t);
+        }
+    }
+
+    private void RecordPlayedTrack(TantifyTrack track)
+    {
+        if (_playedTrackIds.Add(track.Id))
+        {
+            _playedHistory.Add(track);
+            if (_playedHistory.Count > 250)
+                _playedHistory.RemoveAt(0);
+        }
+    }
+
+    private bool WasAlreadyPlayedOrQueued(TantifyTrack candidate, HashSet<string> queueIds)
+    {
+        if (queueIds.Contains(candidate.Id) ||
+            _autoplayTrackIds.Contains(candidate.Id) ||
+            _playedTrackIds.Contains(candidate.Id))
+        {
+            return true;
+        }
+
+        if (_snapshot.Queue.Any(q => TrackSimilarityFilter.IsSameSong(q, candidate)))
+            return true;
+
+        return _playedHistory.Any(p => TrackSimilarityFilter.IsSameSong(p, candidate));
+    }
+
     public async Task PlayTracksAsync(IReadOnlyList<TantifyTrack> tracks, int initialIndex = 0)
     {
         if (tracks.Count == 0) return;
@@ -238,15 +408,17 @@ public sealed class TantifyAudioPlayer : IDisposable
 
     public async Task PlaySingleAsync(TantifyTrack track)
     {
-        var idx = _snapshot.Queue.ToList().FindIndex(t => t.Id == track.Id);
-        if (idx >= 0)
-        {
-            await LoadAndPlayIndexAsync(idx);
-            return;
-        }
-        var nextQueue = _snapshot.Queue.Append(track).ToList();
-        var targetIdx = nextQueue.Count - 1;
-        Emit(_snapshot with { Queue = nextQueue, CurrentIndex = targetIdx });
+        // Strip stale auto-recommended Up Next tracks when selecting a new song
+        // and ensure the newly selected song becomes active with Up Next right after it.
+        var baseQueue = _snapshot.Queue
+            .Where(t => !_autoplayTrackIds.Contains(t.Id))
+            .Where(t => !string.Equals(t.Id, track.Id, StringComparison.Ordinal))
+            .ToList();
+
+        _autoplayTrackIds.Clear();
+        baseQueue.Add(track);
+        var targetIdx = baseQueue.Count - 1;
+        Emit(_snapshot with { Queue = baseQueue, CurrentIndex = targetIdx });
         await LoadAndPlayIndexAsync(targetIdx);
     }
 
@@ -279,10 +451,35 @@ public sealed class TantifyAudioPlayer : IDisposable
     {
         if (index < 0 || index >= _snapshot.Queue.Count) return;
         var nonce = Interlocked.Increment(ref _playRequestNonce);
+        var cts = new CancellationTokenSource();
+        var prevCts = Interlocked.Exchange(ref _loadCts, cts);
+        if (prevCts is not null)
+        {
+            try { prevCts.Cancel(); } catch { }
+            try { prevCts.Dispose(); } catch { }
+        }
+        var ct = cts.Token;
+
+        _fallbackAttemptCount = 0;
+        _failedStreamUrls.Clear();
         var track = _snapshot.Queue[index];
+        // Once an auto-recommended track starts playing, promote it out of unplayed autoplay suggestions.
+        _autoplayTrackIds.Remove(track.Id);
+        RecordPlayedTrack(track);
+
+        // Immediately clear stale auto-recommended tracks ahead of CurrentIndex so Up Next
+        // synchronizes cleanly with the newly playing song.
+        var prunedQueue = new List<TantifyTrack>(_snapshot.Queue.Count);
+        for (int i = 0; i < _snapshot.Queue.Count; i++)
+        {
+            var item = _snapshot.Queue[i];
+            if (i <= index || !_autoplayTrackIds.Contains(item.Id))
+                prunedQueue.Add(item);
+        }
 
         Emit(_snapshot with
         {
+            Queue = prunedQueue,
             CurrentIndex = index,
             IsResolving = true,
             Position = TimeSpan.Zero,
@@ -298,19 +495,185 @@ public sealed class TantifyAudioPlayer : IDisposable
                 _activeAudioPluginId,
                 _preferredQuality,
                 _preferOffline,
-                offlinePath);
+                offlinePath,
+                ct);
 
-            if (nonce != _playRequestNonce) return;
+            if (nonce != _playRequestNonce || ct.IsCancellationRequested) return;
 
             Emit(_snapshot with { CurrentSourcedTrack = sourced, IsResolving = false });
             await _engine.OpenAndPlayAsync(sourced.PlayableUri);
+            if (nonce != _playRequestNonce || ct.IsCancellationRequested) return;
+
             TrackStarted?.Invoke(track);
+            _ = SynchronizeUpNextAndPrefetchAsync(track, index, nonce);
+        }
+        catch (OperationCanceledException) when (nonce != _playRequestNonce || ct.IsCancellationRequested)
+        {
+            // Superseded by a newer track selection.
         }
         catch (Exception ex)
         {
             if (nonce != _playRequestNonce) return;
             Emit(_snapshot with { IsResolving = false, IsPlaying = false, ErrorMessage = ex.Message });
         }
+    }
+
+    private async Task HandlePlaybackFailedAsync(string errorMessage)
+    {
+        var nonce = _playRequestNonce;
+        var sourced = _snapshot.CurrentSourcedTrack;
+        var track = _snapshot.CurrentTrack;
+        if (sourced is null || track is null || sourced.SelectedSource.IsLocalFile)
+        {
+            Emit(_snapshot with { IsBuffering = false, IsPlaying = false, ErrorMessage = errorMessage });
+            return;
+        }
+
+        _failedStreamUrls.Add(sourced.PlayableUri);
+
+        // 1. Try another stream option within the current sourced track (e.g. switch OPUS -> AAC/M4A)
+        var nextOption = sourced.Sources.FirstOrDefault(s => !_failedStreamUrls.Contains(s.Url) && !s.IsExpired);
+        if (nextOption is not null && _fallbackAttemptCount < 3)
+        {
+            _fallbackAttemptCount++;
+            try
+            {
+                var updated = sourced with { SelectedSource = nextOption };
+                if (nonce != _playRequestNonce) return;
+                Emit(_snapshot with { CurrentSourcedTrack = updated, IsBuffering = true, ErrorMessage = null });
+                await _engine.OpenAndPlayAsync(updated.PlayableUri);
+                return;
+            }
+            catch { }
+        }
+
+        // 2. Fallback to alternative audio plugin (e.g., JioSaavn 320kbps AAC or Piped)
+        if (_fallbackAttemptCount < 4)
+        {
+            _fallbackAttemptCount = 4;
+            try
+            {
+                var altPluginId = !string.Equals(sourced.SelectedSource.PluginId, "jiosaavn-api", StringComparison.OrdinalIgnoreCase)
+                    ? "jiosaavn-api"
+                    : "piped";
+                var altSourced = await _registry.ResolveTrackAsync(
+                    track,
+                    altPluginId,
+                    _preferredQuality,
+                    preferOffline: false,
+                    offlineMatchPath: null);
+
+                if (nonce != _playRequestNonce) return;
+                if (!_failedStreamUrls.Contains(altSourced.PlayableUri))
+                {
+                    Emit(_snapshot with { CurrentSourcedTrack = altSourced, IsBuffering = true, ErrorMessage = null });
+                    await _engine.OpenAndPlayAsync(altSourced.PlayableUri);
+                    return;
+                }
+            }
+            catch { }
+        }
+
+        if (nonce == _playRequestNonce)
+        {
+            Emit(_snapshot with { IsBuffering = false, IsPlaying = false, ErrorMessage = errorMessage });
+        }
+    }
+
+    private async Task SynchronizeUpNextAndPrefetchAsync(TantifyTrack track, int currentIndex, int playNonce)
+    {
+        var syncNonce = Interlocked.Increment(ref _upNextSyncNonce);
+        var cts = new CancellationTokenSource();
+        var prevCts = Interlocked.Exchange(ref _upNextSyncCts, cts);
+        if (prevCts is not null)
+        {
+            try { prevCts.Cancel(); } catch { }
+            try { prevCts.Dispose(); } catch { }
+        }
+        var ct = cts.Token;
+
+        if (AutoplaySimilarMusic && _snapshot.RepeatMode == PlaybackRepeatMode.None)
+        {
+            try
+            {
+                var similar = await _registry.GetSimilarTracksAsync(track, _activeAudioPluginId, 12, ct);
+                if (syncNonce != _upNextSyncNonce || playNonce != _playRequestNonce || ct.IsCancellationRequested)
+                    return;
+
+                var currentSnapshot = _snapshot;
+                var idxNow = currentSnapshot.CurrentIndex;
+                if (idxNow < 0 || idxNow >= currentSnapshot.Queue.Count || currentSnapshot.Queue[idxNow].Id != track.Id)
+                    return;
+
+                // Preserve played prefix [0..idxNow] and any explicit user-queued tracks after idxNow
+                var prefix = currentSnapshot.Queue.Take(idxNow + 1).ToList();
+                var manualAhead = currentSnapshot.Queue
+                    .Skip(idxNow + 1)
+                    .Where(q => !_autoplayTrackIds.Contains(q.Id))
+                    .ToList();
+
+                var existingManualIds = new HashSet<string>(prefix.Select(t => t.Id).Concat(manualAhead.Select(t => t.Id)));
+                var toAdd = similar
+                    .Where(s => !TrackSimilarityFilter.IsSameSong(track, s) &&
+                                !WasAlreadyPlayedOrQueued(s, existingManualIds))
+                    .ToList();
+
+                _autoplayTrackIds.Clear();
+                foreach (var s in toAdd)
+                    _autoplayTrackIds.Add(s.Id);
+
+                var synchronizedQueue = prefix.Concat(manualAhead).Concat(toAdd).ToList();
+                Emit(currentSnapshot with { Queue = synchronizedQueue });
+            }
+            catch (OperationCanceledException) { return; }
+            catch { }
+        }
+
+        try
+        {
+            // Defer next-track stream pre-resolution slightly so active playback stays smooth.
+            await Task.Delay(500, ct);
+            if (syncNonce != _upNextSyncNonce || playNonce != _playRequestNonce || ct.IsCancellationRequested)
+                return;
+
+            var snap = _snapshot;
+            var nextIdx = snap.CurrentIndex + 1;
+            if (nextIdx >= snap.Queue.Count) return;
+
+            var nextTrack = snap.Queue[nextIdx];
+            _downloadedPaths.TryGetValue(nextTrack.Id, out var offlinePath);
+            await _registry.ResolveTrackAsync(
+                nextTrack,
+                _activeAudioPluginId,
+                _preferredQuality,
+                _preferOffline,
+                offlinePath,
+                ct);
+        }
+        catch { }
+    }
+
+    private async Task AutoplayNextSimilarAsync(TantifyTrack track)
+    {
+        try
+        {
+            var similar = await _registry.GetSimilarTracksAsync(track, _activeAudioPluginId, 10);
+            var existingIds = new HashSet<string>(_snapshot.Queue.Select(t => t.Id));
+            var toAdd = similar
+                .Where(s => !TrackSimilarityFilter.IsSameSong(track, s) &&
+                            !WasAlreadyPlayedOrQueued(s, existingIds))
+                .ToList();
+
+            if (toAdd.Count > 0)
+            {
+                foreach (var s in toAdd) _autoplayTrackIds.Add(s.Id);
+                var playIdx = _snapshot.Queue.Count;
+                var newQueue = _snapshot.Queue.Concat(toAdd).ToList();
+                Emit(_snapshot with { Queue = newQueue });
+                await LoadAndPlayIndexAsync(playIdx);
+            }
+        }
+        catch { }
     }
 
     public async Task SwitchStreamOptionAsync(AudioStreamOption option)
@@ -377,6 +740,10 @@ public sealed class TantifyAudioPlayer : IDisposable
         var nextIdx = _snapshot.CurrentIndex + 1;
         if (nextIdx < _snapshot.Queue.Count) await LoadAndPlayIndexAsync(nextIdx);
         else if (_snapshot.RepeatMode == PlaybackRepeatMode.All) await LoadAndPlayIndexAsync(0);
+        else if (AutoplaySimilarMusic && _snapshot.CurrentTrack is not null)
+        {
+            await AutoplayNextSimilarAsync(_snapshot.CurrentTrack);
+        }
     }
 
     public async Task PreviousAsync()
@@ -389,18 +756,67 @@ public sealed class TantifyAudioPlayer : IDisposable
         }
 
         var prevIdx = _snapshot.CurrentIndex - 1;
-        if (prevIdx >= 0) await LoadAndPlayIndexAsync(prevIdx);
-        else if (_snapshot.RepeatMode == PlaybackRepeatMode.All) await LoadAndPlayIndexAsync(_snapshot.Queue.Count - 1);
+        if (prevIdx >= 0)
+        {
+            await LoadAndPlayIndexAsync(prevIdx);
+        }
+        else if (_snapshot.RepeatMode == PlaybackRepeatMode.All)
+        {
+            await LoadAndPlayIndexAsync(_snapshot.Queue.Count - 1);
+        }
+        else
+        {
+            Seek(TimeSpan.Zero);
+            if (!_snapshot.IsPlaying)
+                _engine.Play();
+        }
     }
 
     private async Task HandleMediaEndedAsync()
     {
         if (_snapshot.RepeatMode == PlaybackRepeatMode.One && _snapshot.CurrentIndex >= 0)
         {
-            await LoadAndPlayIndexAsync(_snapshot.CurrentIndex);
+            if (_snapshot.CurrentSourcedTrack is { } current && !current.SelectedSource.IsExpired)
+            {
+                Seek(TimeSpan.Zero);
+                _engine.Play();
+            }
+            else
+            {
+                await LoadAndPlayIndexAsync(_snapshot.CurrentIndex);
+            }
             return;
         }
-        if (_snapshot.HasNext) await NextAsync();
+        if (_snapshot.HasNext)
+        {
+            await NextAsync();
+            return;
+        }
+
+        if (AutoplaySimilarMusic && _snapshot.CurrentTrack is not null)
+        {
+            await AutoplayNextSimilarAsync(_snapshot.CurrentTrack);
+        }
+    }
+
+    private static IAudioEngine CreateDefaultEngine()
+    {
+        if (DefaultEngineFactory is not null)
+        {
+            try
+            {
+                return DefaultEngineFactory();
+            }
+            catch { }
+        }
+        var deferred = new DeferredAudioEngine();
+        return deferred;
+    }
+
+    public void WarmupEngineInBackground()
+    {
+        if (_engine is DeferredAudioEngine deferred)
+            deferred.WarmupInBackground();
     }
 
     private void Emit(PlayerSnapshot next)
@@ -409,5 +825,49 @@ public sealed class TantifyAudioPlayer : IDisposable
         SnapshotChanged?.Invoke(next);
     }
 
-    public void Dispose() => _engine.Dispose();
+    public void Dispose()
+    {
+        var loadCts = Interlocked.Exchange(ref _loadCts, null);
+        if (loadCts is not null)
+        {
+            try { loadCts.Cancel(); } catch { }
+            try { loadCts.Dispose(); } catch { }
+        }
+        var upNextCts = Interlocked.Exchange(ref _upNextSyncCts, null);
+        if (upNextCts is not null)
+        {
+            try { upNextCts.Cancel(); } catch { }
+            try { upNextCts.Dispose(); } catch { }
+        }
+        _engine.Dispose();
+    }
+}
+
+/// <summary>
+/// Safe fallback audio engine used when native playback libraries cannot be loaded
+/// on a specific device/platform, preventing fatal application crashes.
+/// </summary>
+public sealed class NullAudioEngine : IAudioEngine
+{
+    public event Action<bool>? PlayingChanged;
+    public event Action<bool>? BufferingChanged;
+    public event Action<TimeSpan>? PositionChanged;
+    public event Action<TimeSpan>? DurationChanged;
+    public event Action? MediaEnded;
+
+    public bool IsPlaying => false;
+
+    public Task OpenAndPlayAsync(string uri)
+    {
+        PlayingChanged?.Invoke(false);
+        BufferingChanged?.Invoke(false);
+        return Task.CompletedTask;
+    }
+
+    public void Play() => PlayingChanged?.Invoke(false);
+    public void Pause() => PlayingChanged?.Invoke(false);
+    public void TogglePlayPause() => PlayingChanged?.Invoke(false);
+    public void Seek(TimeSpan position) => PositionChanged?.Invoke(position);
+    public void SetVolume(int volumePercent) { }
+    public void Dispose() { }
 }

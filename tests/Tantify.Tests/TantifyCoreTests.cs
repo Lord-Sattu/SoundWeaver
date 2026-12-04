@@ -219,11 +219,12 @@ public sealed class TantifyCoreTests
         try
         {
             var db = new AppDatabase(dbPath);
-            var prefs = new UserPreferences { AmoledBlack = true, AccentColorHex = "#14F1D9" };
+            var prefs = new UserPreferences { AmoledBlack = true, AccentColorHex = "#14F1D9", IconPreset = AppIconPreset.Circle };
             await db.SavePreferencesAsync(prefs);
             var loadedPrefs = await db.LoadPreferencesAsync();
             Assert.True(loadedPrefs.AmoledBlack);
             Assert.Equal("#14F1D9", loadedPrefs.AccentColorHex);
+            Assert.Equal(AppIconPreset.Circle, loadedPrefs.IconPreset);
 
             var track = new TantifyTrack { Id = "t9", Title = "Night Drive", Artists = [new ArtistSummary("a", "Synth")] };
             await db.SetTrackLikedAsync(track, true);
@@ -250,5 +251,217 @@ public sealed class TantifyCoreTests
         var prefs = new UserPreferences { CountryCode = "in" };
         Assert.Equal("in", prefs.CountryCode);
         Assert.False(string.IsNullOrWhiteSpace(UserPreferences.GetDefaultCountryCode()));
+    }
+
+    [Fact]
+    public async Task AudioPlayer_AutoplaysSimilarMusic_WhenMediaEnds()
+    {
+        var fakeEngine = new FakeAudioEngine();
+        var fakePlugin = new FakeAudioPlugin("yt");
+        var registry = new PluginRegistry(audioPlugins: [fakePlugin]);
+        using var player = new TantifyAudioPlayer(registry, fakeEngine);
+
+        var track = new TantifyTrack
+        {
+            Id = "seed1",
+            Title = "Starboy",
+            Artists = [new ArtistSummary("a1", "The Weeknd")],
+            Duration = TimeSpan.FromMinutes(3.5)
+        };
+
+        await player.PlaySingleAsync(track);
+        Assert.True(player.AutoplaySimilarMusic);
+        Assert.Equal("seed1", player.Snapshot.CurrentTrack?.Id);
+    }
+
+    [Fact]
+    public void TrackSimilarityFilter_CorrectlyDetectsSameSongVariations()
+    {
+        var seed = new TantifyTrack
+        {
+            Id = "seed1",
+            Title = "Mockingbird",
+            Artists = [new ArtistSummary("a1", "Eminem")]
+        };
+
+        var remix = new TantifyTrack
+        {
+            Id = "cand1",
+            Title = "Mockingbird (Remix)",
+            Artists = [new ArtistSummary("a1", "Eminem")]
+        };
+
+        var video = new TantifyTrack
+        {
+            Id = "cand2",
+            Title = "Mockingbird - Official Music Video",
+            Artists = [new ArtistSummary("a1", "Eminem")]
+        };
+
+        var live = new TantifyTrack
+        {
+            Id = "cand3",
+            Title = "Mockingbird (Live in Detroit)",
+            Artists = [new ArtistSummary("a1", "Eminem")]
+        };
+
+        var slowed = new TantifyTrack
+        {
+            Id = "cand4",
+            Title = "Mockingbird (Slowed + Reverb)",
+            Artists = [new ArtistSummary("a1", "Eminem")]
+        };
+
+        var differentSong = new TantifyTrack
+        {
+            Id = "cand5",
+            Title = "Lose Yourself",
+            Artists = [new ArtistSummary("a1", "Eminem")]
+        };
+
+        var relatedArtistSong = new TantifyTrack
+        {
+            Id = "cand6",
+            Title = "In Da Club",
+            Artists = [new ArtistSummary("a2", "50 Cent")]
+        };
+
+        Assert.True(TrackSimilarityFilter.IsSameSong(seed, remix));
+        Assert.True(TrackSimilarityFilter.IsSameSong(seed, video));
+        Assert.True(TrackSimilarityFilter.IsSameSong(seed, live));
+        Assert.True(TrackSimilarityFilter.IsSameSong(seed, slowed));
+
+        Assert.False(TrackSimilarityFilter.IsSameSong(seed, differentSong));
+        Assert.False(TrackSimilarityFilter.IsSameSong(seed, relatedArtistSong));
+    }
+
+    private sealed class PerTrackFakeAudioPlugin : IAudioSourcePlugin
+    {
+        public string Id => "per-track";
+        public string Name => "PerTrack";
+        public string Description => "PerTrack";
+        public string Version => "1.0.0";
+
+        public Task<IReadOnlyList<AudioMatchCandidate>> MatchTrackAsync(
+            TantifyTrack track,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<AudioMatchCandidate>>([
+                new AudioMatchCandidate(track.Id, track.Title, track.ArtistDisplay, track.Duration, Id, 95)
+            ]);
+        }
+
+        public Task<IReadOnlyList<AudioStreamOption>> ResolveStreamsAsync(
+            AudioMatchCandidate candidate,
+            AudioQuality preferredQuality = AudioQuality.High,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<AudioStreamOption>>([
+                new AudioStreamOption
+                {
+                    Url = $"https://stream.example/{candidate.SourceId}.m4a",
+                    Codec = "aac",
+                    Container = "m4a",
+                    BitrateKbps = 256,
+                    PluginId = Id
+                }
+            ]);
+        }
+    }
+
+    [Fact]
+    public async Task PlaySingleAsync_SequentialSimilarTitleSearchResults_PlaysNewlySelectedTrack()
+    {
+        var fakeEngine = new FakeAudioEngine();
+        var fakePlugin = new PerTrackFakeAudioPlugin();
+        var registry = new PluginRegistry(audioPlugins: [fakePlugin]);
+        using var player = new TantifyAudioPlayer(registry, fakeEngine)
+        {
+            AutoplaySimilarMusic = false
+        };
+
+        var firstResult = new TantifyTrack
+        {
+            Id = "saavn_1",
+            Title = "Saiyaara",
+            Artists = [new ArtistSummary("a1", "Faheem Abdullah")],
+            Duration = TimeSpan.FromMinutes(4)
+        };
+
+        var secondResult = new TantifyTrack
+        {
+            Id = "yt_2",
+            Title = "Saiyaara - Slowed Reverb",
+            Artists = [new ArtistSummary("a2", "LoFi Creator")],
+            Duration = TimeSpan.FromMinutes(4.5)
+        };
+
+        var thirdResult = new TantifyTrack
+        {
+            Id = "saavn_3",
+            Title = "Barbaad (From \"Saiyaara\")",
+            Artists = [new ArtistSummary("a3", "Jubin Nautiyal")],
+            Duration = TimeSpan.FromMinutes(5)
+        };
+
+        await player.PlaySingleAsync(firstResult);
+        Assert.Equal("saavn_1", player.Snapshot.CurrentTrack?.Id);
+        Assert.Equal("https://stream.example/saavn_1.m4a", fakeEngine.LastOpenedUri);
+
+        await player.PlaySingleAsync(secondResult);
+        Assert.Equal("yt_2", player.Snapshot.CurrentTrack?.Id);
+        Assert.Equal("https://stream.example/yt_2.m4a", fakeEngine.LastOpenedUri);
+
+        await player.PlaySingleAsync(thirdResult);
+        Assert.Equal("saavn_3", player.Snapshot.CurrentTrack?.Id);
+        Assert.Equal("https://stream.example/saavn_3.m4a", fakeEngine.LastOpenedUri);
+        Assert.Equal(3, player.Snapshot.Queue.Count);
+    }
+
+    [Fact]
+    public async Task PlaySingleAsync_SynchronizesUpNextRecommendationsPerCurrentTrack()
+    {
+        var fakeEngine = new FakeAudioEngine();
+        var fakePlugin = new PerTrackFakeAudioPlugin();
+        var registry = new PluginRegistry(audioPlugins: [fakePlugin])
+        {
+            SimilarTracksOverride = (seed, _, _, _) =>
+            {
+                if (seed.Id == "song_a")
+                {
+                    return Task.FromResult<IReadOnlyList<TantifyTrack>>([
+                        new TantifyTrack { Id = "rec_a1", Title = "Alpha Vibe", Artists = [new ArtistSummary("ar1", "Artist A1")] },
+                        new TantifyTrack { Id = "rec_a2", Title = "Alpha Echo", Artists = [new ArtistSummary("ar2", "Artist A2")] }
+                    ]);
+                }
+                if (seed.Id == "song_b")
+                {
+                    return Task.FromResult<IReadOnlyList<TantifyTrack>>([
+                        new TantifyTrack { Id = "rec_b1", Title = "Beta Wave", Artists = [new ArtistSummary("ar3", "Artist B1")] },
+                        new TantifyTrack { Id = "rec_b2", Title = "Beta Pulse", Artists = [new ArtistSummary("ar4", "Artist B2")] }
+                    ]);
+                }
+                return Task.FromResult<IReadOnlyList<TantifyTrack>>([]);
+            }
+        };
+
+        using var player = new TantifyAudioPlayer(registry, fakeEngine)
+        {
+            AutoplaySimilarMusic = true
+        };
+
+        var songA = new TantifyTrack { Id = "song_a", Title = "First Song", Artists = [new ArtistSummary("a", "Singer A")] };
+        var songB = new TantifyTrack { Id = "song_b", Title = "Second Song", Artists = [new ArtistSummary("b", "Singer B")] };
+
+        await player.PlaySingleAsync(songA);
+        await Task.Delay(80);
+        var upNextAfterA = player.Snapshot.Queue.Skip(player.Snapshot.CurrentIndex + 1).Select(t => t.Id).ToList();
+        Assert.Equal(["rec_a1", "rec_a2"], upNextAfterA);
+
+        await player.PlaySingleAsync(songB);
+        await Task.Delay(80);
+        var upNextAfterB = player.Snapshot.Queue.Skip(player.Snapshot.CurrentIndex + 1).Select(t => t.Id).ToList();
+        Assert.Equal(["rec_b1", "rec_b2"], upNextAfterB);
+        Assert.DoesNotContain(upNextAfterB, id => id is "rec_a1" or "rec_a2");
     }
 }

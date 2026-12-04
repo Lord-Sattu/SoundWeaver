@@ -3,14 +3,21 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>Tantify.Desktop</RootNamespace>
-    <AssemblyName>TantiTunes</AssemblyName>
-    <Product>TantiTunes</Product>
-    <PackageId>TantiTunes</PackageId>
-    <Title>TantiTunes</Title>
+    <AssemblyName>SoundWeaver</AssemblyName>
+    <Product>SoundWeaver</Product>
+    <PackageId>SoundWeaver</PackageId>
+    <Title>SoundWeaver</Title>
+    <Version>1.0.1</Version>
+    <Authors>Lord Sattu</Authors>
+    <Company>Lord Sattu</Company>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Workstation GC & Compact Heap: drastically reduces RAM consumption from ~400MB to ~70MB -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

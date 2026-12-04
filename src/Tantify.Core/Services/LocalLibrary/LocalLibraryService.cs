@@ -34,40 +34,87 @@ public sealed class LocalLibraryService
     public Task<IReadOnlyList<TantifyTrack>> ScanFoldersAsync(
         IReadOnlyList<string> folders,
         CancellationToken cancellationToken = default)
+        => ScanFoldersAsync(folders, minDurationSeconds: 0, minSizeKb: 20, cancellationToken);
+
+    public Task<IReadOnlyList<TantifyTrack>> ScanFoldersAsync(
+        IReadOnlyList<string> folders,
+        int minDurationSeconds,
+        int minSizeKb,
+        CancellationToken cancellationToken = default)
     {
         return Task.Run<IReadOnlyList<TantifyTrack>>(() =>
         {
-            var targets = folders.Count > 0 ? folders : ResolveDefaultFolders();
+            // Strictly scan ONLY the user-specified folders (never scan the entire device unprompted).
+            if (folders.Count == 0)
+            {
+                return Array.Empty<TantifyTrack>();
+            }
+
+            var minBytes = Math.Max(0L, (long)minSizeKb * 1024L);
+            var minDuration = Math.Max(0, minDurationSeconds);
             var tracks = new List<TantifyTrack>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var folder in targets)
+            foreach (var folder in folders)
             {
-                if (!Directory.Exists(folder)) continue;
-                try
-                {
-                    var options = new EnumerationOptions
-                    {
-                        RecurseSubdirectories = true,
-                        IgnoreInaccessible = true,
-                        ReturnSpecialDirectories = false
-                    };
-                    foreach (var filePath in Directory.EnumerateFiles(folder, "*.*", options))
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var ext = Path.GetExtension(filePath);
-                        if (!SupportedExtensions.Contains(ext)) continue;
-                        if (!seen.Add(filePath)) continue;
-
-                        tracks.Add(ReadTrackMetadata(filePath));
-                    }
-                }
-                catch (OperationCanceledException) { throw; }
-                catch { /* Skip restricted system subdirectories */ }
+                if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) continue;
+                ScanDirectoryRecursive(folder, minDuration, minBytes, tracks, seen, cancellationToken);
             }
 
             return tracks.OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ToList();
         }, cancellationToken);
+    }
+
+    private static void ScanDirectoryRecursive(
+        string directory,
+        int minDurationSeconds,
+        long minBytes,
+        List<TantifyTrack> tracks,
+        HashSet<string> seen,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            foreach (var filePath in Directory.EnumerateFiles(directory))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var ext = Path.GetExtension(filePath);
+                if (!SupportedExtensions.Contains(ext)) continue;
+
+                try
+                {
+                    var fi = new FileInfo(filePath);
+                    if (!fi.Exists || fi.Length < Math.Max(1024L, minBytes)) continue;
+                }
+                catch { continue; }
+
+                if (!seen.Add(filePath)) continue;
+                var track = ReadTrackMetadata(filePath);
+                if (minDurationSeconds > 0 && track.Duration.TotalSeconds < minDurationSeconds)
+                    continue;
+
+                tracks.Add(track);
+            }
+
+            foreach (var subDir in Directory.EnumerateDirectories(directory))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(subDir);
+                if (string.IsNullOrEmpty(name)) continue;
+                // Skip hidden, cache, and Android system directories
+                if (name.StartsWith('.') ||
+                    string.Equals(name, "Android", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "cache", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "thumbnails", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                ScanDirectoryRecursive(subDir, minDurationSeconds, minBytes, tracks, seen, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { /* Skip restricted system subdirectories */ }
     }
 
     private static TantifyTrack ReadTrackMetadata(string filePath)

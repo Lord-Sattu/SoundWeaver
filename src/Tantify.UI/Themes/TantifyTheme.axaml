@@ -1,17 +1,17 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Accent Color (Default #FF6161 Warm Coral Red) -->
-  <Color x:Key="TantifyAccent">#FF6161</Color>
-  <SolidColorBrush x:Key="TantifyAccentBrush" Color="#FF6161" />
-  <SolidColorBrush x:Key="TantifyAccentHoverBrush" Color="#FF7A7A" />
-  <SolidColorBrush x:Key="TantifyAccentSoftBrush" Color="#28FF6161" />
-  <SolidColorBrush x:Key="TantifyAccentGlowBrush" Color="#44FF6161" />
+  <!-- Accent Color (Icon-Matched Violet #9366FF) -->
+  <Color x:Key="TantifyAccent">#9366FF</Color>
+  <SolidColorBrush x:Key="TantifyAccentBrush" Color="#9366FF" />
+  <SolidColorBrush x:Key="TantifyAccentHoverBrush" Color="#AA84FF" />
+  <SolidColorBrush x:Key="TantifyAccentSoftBrush" Color="#289366FF" />
+  <SolidColorBrush x:Key="TantifyAccentGlowBrush" Color="#449366FF" />
   <SolidColorBrush x:Key="TantifyAccentOnBrush" Color="#FFFFFF" />
 
   <!-- Modern Gradient Progress Bar Brush -->
   <LinearGradientBrush x:Key="TantifyProgressGradient" StartPoint="0%,0%" EndPoint="100%,0%">
-    <GradientStop Offset="0.0" Color="#FF6161" />
-    <GradientStop Offset="1.0" Color="#FFA060" />
+    <GradientStop Offset="0.0" Color="#8452FA" />
+    <GradientStop Offset="1.0" Color="#C08EFF" />
   </LinearGradientBrush>
 
   <ResourceDictionary.ThemeDictionaries>

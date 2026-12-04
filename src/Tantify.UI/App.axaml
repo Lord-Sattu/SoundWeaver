@@ -14,8 +14,8 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#1DB954" />
-        <ColorPaletteResources x:Key="Light" Accent="#1DB954" />
+        <ColorPaletteResources x:Key="Dark" Accent="#9366FF" />
+        <ColorPaletteResources x:Key="Light" Accent="#9366FF" />
       </FluentTheme.Palettes>
     </FluentTheme>
 
@@ -79,7 +79,9 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Transitions">
         <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.12" />
+          <BrushTransition Property="Background" Duration="0:0:0.18" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.18" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
         </Transitions>
       </Setter>
     </Style>
@@ -105,6 +107,130 @@
       <Setter Property="CornerRadius" Value="20" />
     </Style>
 
+    <!-- Minimalist Underline Tabs (Base UI / Radix UI Style) -->
+    <Style Selector="Button.underlineTab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyMutedTextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="2,4,2,4" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.underlineTab /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.underlineTab:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.underlineTab:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <!-- Tab Text Styling -->
+    <Style Selector="Button.underlineTab TextBlock.tabText">
+      <Setter Property="FontSize" Value="14.5" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyMutedTextBrush}" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Foreground" Duration="0:0:0.18" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.underlineTab:pointerover TextBlock.tabText">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+    </Style>
+    <Style Selector="Button.underlineTab.active TextBlock.tabText">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+
+    <!-- Tab Underline Indicator Bar (Hidden per flat active tab style) -->
+    <Style Selector="Button.underlineTab Border.tabIndicator">
+      <Setter Property="Height" Value="2.5" />
+      <Setter Property="CornerRadius" Value="1.25" />
+      <Setter Property="Background" Value="{DynamicResource TantifyTextBrush}" />
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button.underlineTab.active Border.tabIndicator">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+
+    <!-- Fluid Animated Top Tab Navigation Pill -->
+    <Style Selector="Button.tabPill">
+      <Setter Property="Background" Value="{DynamicResource TantifyElevatedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyMutedTextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Padding" Value="18,9" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.18" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.18" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.tabPill /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+    <Style Selector="Button.tabPill:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+      <Setter Property="RenderTransform" Value="scale(1.03)" />
+    </Style>
+    <Style Selector="Button.tabPill:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+    <Style Selector="Button.tabPill.active">
+      <Setter Property="Background" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyAccentOnBrush}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="RenderTransform" Value="scale(1.02)" />
+    </Style>
+    <Style Selector="Button.tabPill.active /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+    <Style Selector="Button.tabPill.active:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyAccentHoverBrush}" />
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+
+    <!-- Top Corner Settings Button with Fluid Scale & Hover Transition -->
+    <Style Selector="Button.settingsBtn">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyMutedTextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.18" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.18" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.25" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.settingsBtn:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="RenderTransform" Value="scale(1.08)" />
+    </Style>
+    <Style Selector="Button.settingsBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
+      <Setter Property="CornerRadius" Value="20" />
+    </Style>
+
     <!-- Modern Accent Button -->
     <Style Selector="Button.accent">
       <Setter Property="Background" Value="{DynamicResource TantifyAccentBrush}" />
@@ -123,6 +249,16 @@
     <Style Selector="Button.accent:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource TantifyAccentHoverBrush}" />
       <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Button.accent.small">
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="Button.accent.small /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="8,3" />
     </Style>
 
     <!-- Circular Play Buttons -->
@@ -151,11 +287,6 @@
       <Setter Property="MinHeight" Value="38" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Transitions">
-        <Transitions>
-          <BrushTransition Property="Foreground" Duration="0:0:0.10" />
-        </Transitions>
-      </Setter>
     </Style>
     <Style Selector="Button.iconBtn /template/ ContentPresenter">
       <Setter Property="CornerRadius" Value="20" />
@@ -193,7 +324,7 @@
       <Setter Property="Foreground" Value="White" />
     </Style>
 
-    <!-- Flat Transparent Button -->
+    <!-- Flat Transparent Button (Keep text & background completely clean on tap/hover/focus) -->
     <Style Selector="Button.flatBtn">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
@@ -203,7 +334,25 @@
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+    <Style Selector="Button.flatBtn /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.flatBtn:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+    </Style>
     <Style Selector="Button.flatBtn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.flatBtn:pressed">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+    </Style>
+    <Style Selector="Button.flatBtn:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.flatBtn:pointerover:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.flatBtn:focus /template/ ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
 
@@ -243,11 +392,6 @@
       <Setter Property="Background" Value="{DynamicResource TantifyCardBrush}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Transitions">
-        <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.12" />
-        </Transitions>
-      </Setter>
     </Style>
 
     <!-- Modern Reduced Radius Feed Card -->
@@ -255,11 +399,6 @@
       <Setter Property="Background" Value="{DynamicResource TantifyCardBrush}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Transitions">
-        <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.12" />
-        </Transitions>
-      </Setter>
     </Style>
     <Style Selector="Border.spotCard:pointerover">
       <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
@@ -270,11 +409,6 @@
       <Setter Property="Background" Value="{DynamicResource TantifyElevatedBrush}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Transitions">
-        <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.12" />
-        </Transitions>
-      </Setter>
     </Style>
     <Style Selector="Border.quickTile:pointerover">
       <Setter Property="Background" Value="{DynamicResource TantifyCardHoverBrush}" />
@@ -379,6 +513,247 @@
 
     <Style Selector="ProgressBar">
       <Setter Property="Foreground" Value="{DynamicResource TantifyProgressGradient}" />
+    </Style>
+
+    <!-- ====================================================================== -->
+    <!-- FLUID TRANSITIONS & SMOOTH KARAOKE LYRICS STYLES                       -->
+    <!-- ====================================================================== -->
+
+    <!-- Interactive Button Micro-Animations -->
+    <Style Selector="Button.circlePlay">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.2" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.circlePlay:pointerover">
+      <Setter Property="RenderTransform" Value="scale(1.06)" />
+    </Style>
+    <Style Selector="Button.circlePlay:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.95)" />
+    </Style>
+
+    <Style Selector="Button.accent">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.18" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.accent:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.96)" />
+    </Style>
+
+    <Style Selector="Button.iconBtn:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.92)" />
+    </Style>
+
+    <Style Selector="Button.pill:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.96)" />
+    </Style>
+
+    <!-- Dedicated Modal Synced Lyrics Lines -->
+    <Style Selector="TextBlock.lyricLine">
+      <Setter Property="FontSize" Value="17" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Opacity" Value="0.45" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.35" Easing="CubicEaseOut" />
+          <DoubleTransition Property="FontSize" Duration="0:0:0.35" Easing="CubicEaseOut" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.35" Easing="CubicEaseOut" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.35" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TextBlock.lyricLine.active">
+      <Setter Property="FontSize" Value="23" />
+      <Setter Property="FontWeight" Value="Black" />
+      <Setter Property="Opacity" Value="1.0" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="RenderTransform" Value="scale(1.04)" />
+    </Style>
+
+    <!-- Live Lyrics Focus (Center-Stage Crisp Contrast Style) -->
+    <Style Selector="TextBlock.lyricLineFocus">
+      <Setter Property="FontSize" Value="17.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Opacity" Value="0.62" />
+      <Setter Property="Foreground" Value="#B4ACC9" />
+      <Setter Property="TextAlignment" Value="Left" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.3" Easing="CubicEaseOut" />
+          <DoubleTransition Property="FontSize" Duration="0:0:0.3" Easing="CubicEaseOut" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.3" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TextBlock.lyricLineFocus.active">
+      <Setter Property="FontSize" Value="22.5" />
+      <Setter Property="FontWeight" Value="Black" />
+      <Setter Property="Opacity" Value="1.0" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+
+    <!-- Small Drawer Synced Lyrics Lines -->
+    <Style Selector="TextBlock.smallLyricLine">
+      <Setter Property="FontSize" Value="14.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Opacity" Value="0.45" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.3" Easing="CubicEaseOut" />
+          <DoubleTransition Property="FontSize" Duration="0:0:0.3" Easing="CubicEaseOut" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.3" Easing="CubicEaseOut" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.3" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TextBlock.smallLyricLine.active">
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontWeight" Value="Black" />
+      <Setter Property="Opacity" Value="1.0" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="RenderTransform" Value="scale(1.05)" />
+    </Style>
+
+    <!-- Large Fullscreen Synced Lyrics Lines -->
+    <Style Selector="TextBlock.largeLyricLine">
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Opacity" Value="0.40" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyMutedTextBrush}" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.35" Easing="CubicEaseOut" />
+          <DoubleTransition Property="FontSize" Duration="0:0:0.35" Easing="CubicEaseOut" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.35" Easing="CubicEaseOut" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.35" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TextBlock.largeLyricLine.active">
+      <Setter Property="FontSize" Value="32" />
+      <Setter Property="FontWeight" Value="Black" />
+      <Setter Property="Opacity" Value="1.0" />
+      <Setter Property="Foreground" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="RenderTransform" Value="scale(1.06)" />
+    </Style>
+
+    <!-- Lyric Item Buttons -->
+    <Style Selector="Button.lyricButton">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.lyricButton:pointerover">
+      <Setter Property="RenderTransform" Value="scale(1.02)" />
+    </Style>
+    <Style Selector="Button.lyricButton:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.98)" />
+    </Style>
+
+    <!-- Now Playing Slide-Up / Slide-Down Modal Transition -->
+    <Style Selector="Border.nowPlayingModal">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="RenderTransform" Value="translateY(1200px)" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.25" Easing="CubicEaseOut" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.28" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border.nowPlayingModal.open">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
+      <Setter Property="RenderTransform" Value="translateY(0px)" />
+    </Style>
+
+    <!-- Splash / Opening Screen Styles -->
+    <Style Selector="Border.splashScreen">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.4" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border.splashScreen.hidden">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+
+    <!-- Bottom Navigation Bar Tab Button (Mobile Viewport, No Underline) -->
+    <Style Selector="Button.bottomTab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="2,6" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.bottomTab:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.92)" />
+    </Style>
+    <Style Selector="Button.bottomTab /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.bottomTab:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.bottomTab:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.bottomTab:pointerover:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.bottomTab PathIcon.bottomTabIcon">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyMutedTextBrush}" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Foreground" Duration="0:0:0.2" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.bottomTab TextBlock.bottomTabLabel">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyMutedTextBrush}" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Foreground" Duration="0:0:0.2" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.bottomTab.active PathIcon.bottomTabIcon">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="RenderTransform" Value="scale(1.12)" />
+    </Style>
+    <Style Selector="Button.bottomTab.active TextBlock.bottomTabLabel">
+      <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
+      <Setter Property="FontWeight" Value="Bold" />
     </Style>
   </Application.Styles>
 </Application>

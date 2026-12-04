@@ -4,14 +4,17 @@
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
     <OutputType>Exe</OutputType>
     <RootNamespace>Tantify.Android</RootNamespace>
-    <AssemblyName>TantiTunes.Android</AssemblyName>
-    <ApplicationTitle>TantiTunes</ApplicationTitle>
+    <AssemblyName>SoundWeaver.Android</AssemblyName>
+    <ApplicationTitle>SoundWeaver</ApplicationTitle>
     <ApplicationId>com.tantitunes.app</ApplicationId>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.1</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AssetTargetFallback>$(AssetTargetFallback);net10.0-android36.0;net10.0-android;net9.0-android;net8.0-android</AssetTargetFallback>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <AndroidEnableProfiledAot>true</AndroidEnableProfiledAot>
   </PropertyGroup>
 
   <ItemGroup>

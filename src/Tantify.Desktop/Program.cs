@@ -17,7 +17,7 @@ internal static class Program
         {
             var window = new Window
             {
-                Title = "TantiTunes",
+                Title = "SoundWeaver",
                 Width = 1280,
                 Height = 820,
                 MinWidth = 880,

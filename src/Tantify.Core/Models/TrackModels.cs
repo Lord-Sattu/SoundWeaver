@@ -41,6 +41,7 @@ public sealed record TantifyTrack
     public string? ExternalAudioId { get; init; }
     public string? Isrc { get; init; }
     public bool Explicit { get; init; }
+    public string? Genre { get; init; }
 
     public string ArtistDisplay => Artists.Count == 0
         ? "Unknown Artist"

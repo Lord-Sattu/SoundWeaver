@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
@@ -20,6 +21,9 @@ namespace Tantify.UI.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
+    public static event Action<TantifyTrack?, bool>? PlaybackStateChanged;
+    public static Action<string>? ShowToastAction;
+
     private readonly AppDatabase _db;
     private readonly PluginRegistry _registry;
     private readonly LocalLibraryService _localLibrary;
@@ -27,12 +31,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly LyricsService _lyricsService;
     private readonly TantifyAudioPlayer _player;
     private readonly IPlatformServices _platform;
+    private readonly SemaphoreSlim _localScanLock = new(1, 1);
 
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _homeSearchCts;
     private CancellationTokenSource? _lyricsCts;
     private string? _lastLyricsTrackId;
+    private CancellationTokenSource? _ambientCts;
+    private string? _lastAmbientTrackId;
+    private Color _ambientPrimaryColor = Color.Parse("#9366FF");
+    private Color _ambientSecondaryColor = Color.Parse("#4B2D9F");
+    private SourcedTrack? _lastSourcedTrack;
+    private int _currentQueueOffset;
     private bool _isSeekingInternally;
+    private DateTime _lastBackPressUtc = DateTime.MinValue;
+    private readonly Stack<int> _homeTabHistory = new();
+    private bool _suppressTabHistory;
 
     public MainViewModel(IPlatformServices? platform = null, AppDatabase? db = null)
     {
@@ -43,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _downloadManager = new DownloadManagerService(_registry);
         _lyricsService = new LyricsService();
         _player = new TantifyAudioPlayer(_registry);
+        _player.AutoplaySimilarMusic = true;
 
         _player.SnapshotChanged += snap =>
         {
@@ -50,8 +65,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         };
         _player.TrackStarted += track =>
         {
+            _player.SeedPlayedHistory([track]);
             _ = RecordPlayAsync(track);
         };
+        RebuildDesktopAmbientBrushes();
     }
 
     public bool IsDesktop => _platform.IsDesktop;
@@ -60,17 +77,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<AudioQuality> QualityOptions { get; } = Enum.GetValues<AudioQuality>();
     public IReadOnlyList<AppThemeMode> ThemeModes { get; } = Enum.GetValues<AppThemeMode>();
     public IReadOnlyList<string> PresetAccents { get; } =
-        ["#FF6161"];
+        ["#9366FF"];
     public IReadOnlyList<string> QuickSearchTags { get; } =
         ["Lo-fi Beats", "Synthwave", "Acoustic Chill", "Cyberpunk", "Jazzhop", "Deep Focus", "Indie Rock", "Piano"];
 
     // Navigation & Responsive Layout
     [ObservableProperty] private int _selectedNavIndex;
-    [ObservableProperty] private bool _isCompactLayout;
+    [ObservableProperty] private bool _isCompactLayout = OperatingSystem.IsAndroid();
     [ObservableProperty] private bool _isNowPlayingOpen;
     [ObservableProperty] private bool _isLyricsViewOpen;
     [ObservableProperty] private bool _isSidePanelOpen;
     [ObservableProperty] private int _sidePanelTabIndex; // 0 = Queue, 1 = Lyrics
+    [ObservableProperty] private int _nowPlayingMobileTab; // 0 = Song, 1 = Lyrics, 2 = Queue
     [ObservableProperty] private int _libraryTabIndex; // 0 = Playlists, 1 = Liked, 2 = Local, 3 = Downloads
     [ObservableProperty] private string _statusBanner = string.Empty;
 
@@ -78,9 +96,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private UserPreferences _preferences = new();
     [ObservableProperty] private string _pipedInstanceInput = "https://pipedapi.kavin.rocks";
     [ObservableProperty] private string _invidiousInstanceInput = "https://inv.nadeko.net";
-    [ObservableProperty] private IBrush _heroBackgroundBrush = new SolidColorBrush(Color.Parse("#241DB954"));
+    [ObservableProperty] private IBrush _heroBackgroundBrush = new SolidColorBrush(Color.Parse("#249366FF"));
     [ObservableProperty] private Color _glassTintColor = Color.Parse("#090C12");
     [ObservableProperty] private bool _isLightMode;
+
+    // Desktop YouTube-Style Adaptive Ambient Mode (Now Playing Page)
+    [ObservableProperty] private bool _isDesktopAmbientEnabled = true;
+    [ObservableProperty] private Bitmap? _ambientBlurredBitmap;
+    [ObservableProperty] private IBrush _ambientBaseBrush = new SolidColorBrush(Color.Parse("#0B0A12"));
+    [ObservableProperty] private IBrush _ambientPrimaryGlowBrush = Brushes.Transparent;
+    [ObservableProperty] private IBrush _ambientSecondaryGlowBrush = Brushes.Transparent;
+    [ObservableProperty] private IBrush _ambientThumbHaloBrush = Brushes.Transparent;
+    [ObservableProperty] private IBrush _ambientScrimBrush = Brushes.Transparent;
+    [ObservableProperty] private IBrush _ambientGlassPanelBrush = new SolidColorBrush(Color.Parse("#40101018"));
+    [ObservableProperty] private IBrush _ambientGlassBorderBrush = new SolidColorBrush(Color.Parse("#26FFFFFF"));
+    [ObservableProperty] private IBrush _ambientQueueCardBrush = new SolidColorBrush(Color.Parse("#18FFFFFF"));
+
+    public double AmbientBlurOpacity => IsDesktop && IsDesktopAmbientEnabled && AmbientBlurredBitmap is not null
+        ? (IsLightMode ? 0.30 : 0.54)
+        : 0.0;
+    public double AmbientGlowOpacity => IsDesktop && IsDesktopAmbientEnabled ? 1.0 : 0.0;
+    public string AmbientToggleLabel => IsDesktopAmbientEnabled ? "Ambient On" : "Ambient Off";
 
     // Player State
     [ObservableProperty] private TantifyTrack? _currentTrack;
@@ -103,7 +139,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isCurrentTrackDownloaded;
 
     // Catalog, Search & Region
-    [ObservableProperty] private bool _isLoadingCatalog = true;
+    [ObservableProperty] private bool _isLoadingCatalog;
+    [ObservableProperty] private bool _isRescanningLocal;
     [ObservableProperty] private string? _catalogError;
     [ObservableProperty] private string _homeSearchInput = string.Empty;
     [ObservableProperty] private bool _isHomeSearchOpen;
@@ -138,11 +175,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<PreferenceItemOption> LanguageOptions { get; } = [];
     public ObservableCollection<PreferenceItemOption> GenreOptions { get; } = [];
 
+    // Local Audio Filter Inputs
+    [ObservableProperty] private string _localMinDurationInput = "0";
+    [ObservableProperty] private string _localMinSizeKbInput = "20";
+
     // Playlists & Add-to-Playlist Picker
     [ObservableProperty] private string _newPlaylistName = string.Empty;
     [ObservableProperty] private PlaylistViewModel? _selectedPlaylist;
     [ObservableProperty] private TantifyTrack? _playlistPickerTrack;
     [ObservableProperty] private bool _isPlaylistPickerOpen;
+
+    // In-App Folder Browser / Picker Modal
+    [ObservableProperty] private bool _isFolderPickerOpen;
+    [ObservableProperty] private string _folderPickerCurrentPath = string.Empty;
+    [ObservableProperty] private string _folderPickerCustomPath = string.Empty;
+    public ObservableCollection<FolderEntryOption> FolderPickerEntries { get; } = [];
+    public ObservableCollection<FolderEntryOption> FolderPickerQuickPaths { get; } = [];
 
     // Lyrics
     [ObservableProperty] private bool _isLoadingLyrics;
@@ -167,6 +215,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<LyricLineViewModel> SyncedLyrics { get; } = [];
     public ObservableCollection<string> LocalFolders { get; } = [];
 
+    [ObservableProperty]
+    private AudioStreamOption? _selectedStreamOption;
+
+    public bool HasStreamOptions => AvailableStreamOptions.Count > 0;
+
+    partial void OnSelectedStreamOptionChanged(AudioStreamOption? value)
+    {
+        if (value is not null && CurrentSourcedTrack is not null && !ReferenceEquals(value, CurrentSourcedTrack.SelectedSource))
+        {
+            _ = SwitchStreamOptionCommand.ExecuteAsync(value);
+        }
+    }
+
     public bool HasCurrentTrack => CurrentTrack is not null;
     public bool HasPlayHistory => PlayHistory.Count > 0;
     public bool HasQuickPicks => QuickPickTracks.Count > 0;
@@ -174,8 +235,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool HasDownloadQueue => DownloadQueue.Count > 0;
     public bool ShowQueueTab => SidePanelTabIndex == 0;
     public bool ShowLyricsTab => SidePanelTabIndex == 1;
-    public bool IsDarkTheme => Preferences.ThemeMode != AppThemeMode.Light;
+    public bool IsNowPlayingSongActive => NowPlayingMobileTab == 0;
+    public bool IsNowPlayingLyricsActive => NowPlayingMobileTab == 1;
+    public bool IsNowPlayingQueueActive => NowPlayingMobileTab == 2;
+    public bool IsSongCoverViewVisible => !IsCompactLayout || IsNowPlayingSongActive;
+    public bool IsMobileLyricsActive => IsCompactLayout && IsNowPlayingLyricsActive;
+    public bool IsMobileQueueActive => IsCompactLayout && IsNowPlayingQueueActive;
+    public bool IsSystemTheme => Preferences.ThemeMode == AppThemeMode.System;
+    public bool IsDarkTheme => Preferences.ThemeMode == AppThemeMode.Dark;
     public bool IsLightTheme => Preferences.ThemeMode == AppThemeMode.Light;
+    public bool IsAdaptiveIcon => Preferences.IconPreset == AppIconPreset.Adaptive;
+    public bool IsRoundedIcon => Preferences.IconPreset == AppIconPreset.RoundedSquare;
+    public bool IsCircleIcon => Preferences.IconPreset == AppIconPreset.Circle;
+    public bool IsSquareIcon => Preferences.IconPreset == AppIconPreset.Square;
+    public bool IsRoundedOrAdaptiveIcon => Preferences.IconPreset is AppIconPreset.Adaptive or AppIconPreset.RoundedSquare;
+    public CornerRadius SplashIconCornerRadius => Preferences.IconPreset switch
+    {
+        AppIconPreset.Circle => new CornerRadius(52),
+        AppIconPreset.Square => new CornerRadius(0),
+        _ => new CornerRadius(24)
+    };
+    public CornerRadius TitleIconCornerRadius => Preferences.IconPreset switch
+    {
+        AppIconPreset.Circle => new CornerRadius(11),
+        AppIconPreset.Square => new CornerRadius(0),
+        _ => new CornerRadius(6)
+    };
     public bool IsHomeNav => SelectedNavIndex == 0;
     public bool IsSearchNav => SelectedNavIndex == 1;
     public bool IsLibraryNav => SelectedNavIndex == 2;
@@ -187,6 +272,109 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsLibLiked => LibraryTabIndex == 1;
     public bool IsLibLocal => LibraryTabIndex == 2;
     public bool IsLibDownloads => LibraryTabIndex == 3;
+
+    [ObservableProperty]
+    private int _homeTabIndex = 0; // 0=Home, 1=Playlists, 2=Downloads, 3=Local, 4=Settings
+
+    public bool IsHomeTab => HomeTabIndex == 0;
+    public bool IsPlaylistsTab => HomeTabIndex == 1;
+    public bool IsDownloadedTab => HomeTabIndex == 2;
+    public bool IsLocalFilesTab => HomeTabIndex == 3;
+    public bool IsSettingsTab => HomeTabIndex == 4;
+
+    partial void OnHomeTabIndexChanged(int oldValue, int newValue)
+    {
+        if (!_suppressTabHistory && oldValue != newValue)
+        {
+            _homeTabHistory.Push(oldValue);
+        }
+
+        OnPropertyChanged(nameof(IsHomeTab));
+        OnPropertyChanged(nameof(IsPlaylistsTab));
+        OnPropertyChanged(nameof(IsDownloadedTab));
+        OnPropertyChanged(nameof(IsLocalFilesTab));
+        OnPropertyChanged(nameof(IsSettingsTab));
+
+        if (newValue == 1) LibraryTabIndex = 0;
+        else if (newValue == 2) LibraryTabIndex = 3;
+        else if (newValue == 3) LibraryTabIndex = 2;
+    }
+
+    [RelayCommand]
+    private void SelectHomeTab(int index)
+    {
+        SelectedNavIndex = 0;
+        if (IsHomeSearchOpen)
+        {
+            IsHomeSearchOpen = false;
+        }
+        HomeTabIndex = index;
+    }
+
+    [ObservableProperty]
+    private bool _isAutoplayEnabled = true;
+
+    [ObservableProperty]
+    private bool _isSplashScreenVisible = true;
+
+    [ObservableProperty]
+    private bool _isSplashOverlayVisible = true;
+
+    [ObservableProperty]
+    private bool _isNowPlayingModalVisible;
+
+    partial void OnIsSplashScreenVisibleChanged(bool value)
+    {
+        if (value)
+        {
+            IsSplashOverlayVisible = true;
+        }
+        else
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(480);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!IsSplashScreenVisible)
+                        IsSplashOverlayVisible = false;
+                });
+            });
+        }
+    }
+
+    partial void OnIsAutoplayEnabledChanged(bool value)
+    {
+        _player.AutoplaySimilarMusic = value;
+    }
+
+    public bool IsMainGridVisible => !OperatingSystem.IsAndroid() ? (!IsNowPlayingOpen && !IsLyricsViewOpen) : true;
+
+    partial void OnIsNowPlayingOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsMainGridVisible));
+        if (value)
+        {
+            IsNowPlayingModalVisible = true;
+        }
+        else
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(320);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!IsNowPlayingOpen)
+                        IsNowPlayingModalVisible = false;
+                });
+            });
+        }
+    }
+
+    partial void OnIsLyricsViewOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsMainGridVisible));
+    }
 
     partial void OnSelectedNavIndexChanged(int value)
     {
@@ -232,6 +420,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     };
 
     public bool IsRepeatActive => RepeatMode != PlaybackRepeatMode.None;
+    public bool IsRepeatOne => RepeatMode == PlaybackRepeatMode.One;
 
     partial void OnSidePanelTabIndexChanged(int value)
     {
@@ -244,6 +433,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(RepeatLabel));
         OnPropertyChanged(nameof(IsRepeatActive));
+        OnPropertyChanged(nameof(IsRepeatOne));
     }
     partial void OnPreferencesChanged(UserPreferences value)
     {
@@ -254,6 +444,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnCurrentTrackChanged(TantifyTrack? value)
     {
         OnPropertyChanged(nameof(HasCurrentTrack));
+        OnPropertyChanged(nameof(CurrentAlbumUpperLabel));
         UpdateCurrentTrackFlags();
     }
 
@@ -285,26 +476,44 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task InitializeAsync()
     {
-        Preferences = await _db.LoadPreferencesAsync();
-        if (string.IsNullOrWhiteSpace(Preferences.AccentColorHex) || Preferences.AccentColorHex.Equals("#1DB954", StringComparison.OrdinalIgnoreCase))
+        try
         {
-            Preferences = Preferences with { AccentColorHex = "#FF6161" };
-            await _db.SavePreferencesAsync(Preferences);
+            Preferences = await _db.LoadPreferencesAsync();
+            if (!string.Equals(Preferences.AccentColorHex, "#9366FF", StringComparison.OrdinalIgnoreCase))
+            {
+                Preferences = Preferences with { AccentColorHex = "#9366FF" };
+                await _db.SavePreferencesAsync(Preferences);
+            }
         }
-        PipedInstanceInput = Preferences.PipedInstanceUrl;
-        InvidiousInstanceInput = Preferences.InvidiousInstanceUrl;
-        Volume = Preferences.Volume;
-        _registry.UpdatePipedInstance(Preferences.PipedInstanceUrl);
-        _registry.UpdateInvidiousInstance(Preferences.InvidiousInstanceUrl);
-        _registry.UpdatePersonalization(Preferences.CountryCode, Preferences.SelectedLanguages, Preferences.SelectedGenres);
-        ApplyTheme(Preferences);
-        SyncFolderCollection();
-        RefreshPersonalizationOptions();
+        catch { }
 
-        await LoadLibraryDataAsync();
-        _ = LoadHomeCatalogAsync();
+        try
+        {
+            PipedInstanceInput = Preferences.PipedInstanceUrl;
+            InvidiousInstanceInput = Preferences.InvidiousInstanceUrl;
+            LocalMinDurationInput = Preferences.MinLocalAudioDurationSeconds.ToString();
+            LocalMinSizeKbInput = Preferences.MinLocalAudioSizeKb.ToString();
+            Volume = Preferences.Volume;
+            _registry.UpdatePipedInstance(Preferences.PipedInstanceUrl);
+            _registry.UpdateInvidiousInstance(Preferences.InvidiousInstanceUrl);
+            _registry.UpdatePersonalization(Preferences.CountryCode, Preferences.SelectedLanguages, Preferences.SelectedGenres);
+            ApplyTheme(Preferences);
+            if (_platform.IsDesktop)
+                _platform.ApplyAppIconPreset(Preferences.IconPreset);
+            SyncFolderCollection();
+            RefreshPersonalizationOptions();
 
-        PushPlayerConfig();
+            await LoadLibraryDataAsync();
+            _ = LoadHomeCatalogAsync();
+
+            PushPlayerConfig();
+            _player.WarmupEngineInBackground();
+        }
+        catch { }
+        finally
+        {
+            Dispatcher.UIThread.Post(() => IsSplashScreenVisible = false);
+        }
     }
 
     private async Task LoadLibraryDataAsync()
@@ -315,51 +524,112 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var local = await _db.GetLocalTracksAsync();
         var playlists = await _db.GetPlaylistsAsync();
 
+        _player.SeedPlayedHistory(history);
+
+        // Merge songs discovered in the persistent shared Downloads folder (Music/TantiTunes)
+        // so tracks downloaded by any app version appear automatically in the Downloads tab.
+        try
+        {
+            var shared = await _platform.DiscoverSharedDownloadsAsync();
+            if (shared.Count > 0)
+            {
+                var knownPaths = new HashSet<string>(
+                    downloaded.Where(d => !string.IsNullOrWhiteSpace(d.LocalPath)).Select(d => d.LocalPath!),
+                    StringComparer.OrdinalIgnoreCase);
+                var merged = downloaded.ToList();
+                foreach (var item in shared)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.LocalPath) && knownPaths.Add(item.LocalPath))
+                    {
+                        await _db.SaveDownloadedTrackAsync(item);
+                        merged.Add(item);
+                    }
+                }
+                downloaded = merged;
+            }
+        }
+        catch { }
+
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
+            var activeDownloading = DownloadedTracks.Where(d => d.IsDownloading).ToList();
             ReplaceItems(LikedTracks, liked);
             ReplaceItems(PlayHistory, history);
             ReplaceItems(DownloadedTracks, downloaded);
+            for (var i = activeDownloading.Count - 1; i >= 0; i--)
+            {
+                var activeItem = activeDownloading[i];
+                if (!DownloadedTracks.Any(d => d.Id == activeItem.Id))
+                    DownloadedTracks.Insert(0, activeItem);
+            }
             ReplaceItems(LocalTracks, local);
 
             Playlists.Clear();
+            Playlists.Add(BuildFavouritePlaylistViewModel());
             foreach (var pl in playlists)
                 Playlists.Add(new PlaylistViewModel(pl, pl.Tracks.Select(WrapTrack).ToList()));
 
             OnPropertyChanged(nameof(HasPlayHistory));
             RefreshAllTrackStates();
             RebuildHomeFeedHighlights();
+            IsSplashScreenVisible = false;
         });
 
-        if (local.Count == 0)
+        // Only auto-scan on startup if user has specified folders and no local tracks are cached yet.
+        if (Preferences.LocalMusicFolders.Count > 0 && local.Count == 0 && !Preferences.HasCompletedInitialLocalScan)
         {
             _ = Task.Run(RescanLocalAsync);
         }
     }
 
+    public async Task EnsureInitialLocalScanIfEmptyAsync()
+    {
+        if (Preferences.LocalMusicFolders.Count > 0 && LocalTracks.Count == 0 && !Preferences.HasCompletedInitialLocalScan)
+        {
+            await RescanLocalAsync();
+        }
+    }
+
+    private int _homeRefreshCount;
+
     [RelayCommand]
-    public async Task LoadHomeCatalogAsync()
+    public async Task RefreshHomeCatalogAsync()
+    {
+        _homeRefreshCount++;
+        _registry.ClearCache();
+        await LoadHomeCatalogAsync(forceRefresh: true);
+        ShowToastAction?.Invoke("Home feed refreshed");
+    }
+
+    public async Task LoadHomeCatalogAsync(bool forceRefresh = false)
     {
         var cacheKey = $"catalog_{Preferences.ActiveMetadataPluginId}_{Preferences.CountryCode}";
         CatalogError = null;
 
-        // 1. Instant offline display from DB cache (0ms lag on app startup)
-        var cached = await _db.GetCachedCatalogAsync(cacheKey);
-        if (cached is not null && cached.Count > 0)
+        if (!forceRefresh)
         {
-            await Dispatcher.UIThread.InvokeAsync(() =>
+            // 1. Instant offline display from DB cache (0ms lag on app startup)
+            var cached = await _db.GetCachedCatalogAsync(cacheKey);
+            if (cached is not null && cached.Count > 0)
             {
-                CatalogSections.Clear();
-                foreach (var sec in cached)
+                await Dispatcher.UIThread.InvokeAsync(() =>
                 {
-                    CatalogSections.Add(new CatalogSectionViewModel(
-                        sec.Id,
-                        sec.Title,
-                        sec.Subtitle,
-                        sec.Tracks.Select(WrapTrack).ToList()));
-                }
-                RebuildHomeFeedHighlights();
-            });
+                    CatalogSections.Clear();
+                    foreach (var sec in cached)
+                    {
+                        CatalogSections.Add(new CatalogSectionViewModel(
+                            sec.Id,
+                            sec.Title,
+                            sec.Subtitle,
+                            sec.Tracks.Select(WrapTrack).ToList()));
+                    }
+                    RebuildHomeFeedHighlights();
+                });
+            }
+            else
+            {
+                IsLoadingCatalog = true;
+            }
         }
         else
         {
@@ -370,7 +640,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var plugin = _registry.GetMetadataPlugin(Preferences.ActiveMetadataPluginId);
-            var sections = await plugin.GetHomeSectionsAsync(Preferences.CountryCode);
+            var rawSections = await plugin.GetHomeSectionsAsync(Preferences.CountryCode);
+            var sections = rawSections.ToList();
+
+            // Inject personalized "Recommended For You" section from PlayHistory & LikedTracks
+            try
+            {
+                var seedPool = PlayHistory.Select(t => t.Track)
+                    .Concat(LikedTracks.Select(t => t.Track))
+                    .Where(t => !string.IsNullOrWhiteSpace(t.Title))
+                    .ToList();
+
+                if (seedPool.Count > 0)
+                {
+                    var seed = seedPool[_homeRefreshCount % Math.Min(seedPool.Count, 5)];
+                    var recs = await _registry.GetSimilarTracksAsync(seed, Preferences.ActiveMetadataPluginId, 10);
+                    if (recs.Count > 0)
+                    {
+                        sections.Insert(0, new CatalogSection(
+                            "for-you-mix",
+                            $"Because You Played {seed.Title}",
+                            recs,
+                            "Tailored genre & artist recommendations"));
+                    }
+                }
+            }
+            catch { }
 
             if (sections.Count > 0)
             {
@@ -378,6 +673,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
+                    // Skip rebuilding on background startup check only when NOT manually refreshing
+                    if (!forceRefresh && CatalogSections.Count == sections.Count)
+                    {
+                        bool identical = true;
+                        for (int i = 0; i < sections.Count; i++)
+                        {
+                            var a = CatalogSections[i];
+                            var b = sections[i];
+                            if (a.Id != b.Id || a.Tracks.Count != b.Tracks.Count ||
+                                a.Tracks.FirstOrDefault()?.Id != b.Tracks.FirstOrDefault()?.Id)
+                            {
+                                identical = false;
+                                break;
+                            }
+                        }
+                        if (identical) return;
+                    }
+
                     CatalogSections.Clear();
                     foreach (var sec in sections)
                     {
@@ -467,23 +780,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _homeSearchCts = cts;
 
         var trimmed = query.Trim();
-        if (string.IsNullOrEmpty(trimmed))
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length < 2)
         {
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                HomeSearchResults.Clear();
-                IsHomeSearching = false;
-                IsHomeSearchOpen = false;
-                OnPropertyChanged(nameof(HasHomeSearchResults));
-                OnPropertyChanged(nameof(ShowHomeSearchEmpty));
-                OnPropertyChanged(nameof(HomeSearchResultsCountDisplay));
+                if (string.IsNullOrEmpty(trimmed))
+                {
+                    HomeSearchResults.Clear();
+                    IsHomeSearching = false;
+                    IsHomeSearchOpen = false;
+                    OnPropertyChanged(nameof(HasHomeSearchResults));
+                    OnPropertyChanged(nameof(ShowHomeSearchEmpty));
+                    OnPropertyChanged(nameof(HomeSearchResultsCountDisplay));
+                }
             });
             return;
         }
 
         try
         {
-            await Task.Delay(350, cts.Token);
+            await Task.Delay(650, cts.Token);
             await ExecuteHomeSearchCoreAsync(trimmed, cts.Token);
         }
         catch (OperationCanceledException) { }
@@ -543,44 +859,48 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ClearSearch() => SearchQuery = string.Empty;
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task PlayTrack(TrackItemViewModel? item)
         => item is null ? Task.CompletedTask : _player.PlaySingleAsync(item.Track);
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task PlaySection(CatalogSectionViewModel? section)
         => section is null ? Task.CompletedTask : _player.PlayTracksAsync(section.RawTracks);
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task PlayAllLocal()
         => _player.PlayTracksAsync(LocalTracks.Select(t => t.Track).ToList());
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task PlayAllLiked()
         => _player.PlayTracksAsync(LikedTracks.Select(t => t.Track).ToList());
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task PlayAllDownloads()
         => _player.PlayTracksAsync(DownloadedTracks.Select(t => t.Track).ToList());
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task PlayPlaylist(PlaylistViewModel? playlist)
         => playlist is null ? Task.CompletedTask : _player.PlayTracksAsync(playlist.RawTracks);
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task JumpToQueueIndex(TrackItemViewModel? item)
     {
         if (item is null) return Task.CompletedTask;
-        var idx = QueueItems.IndexOf(item);
-        return idx >= 0 ? _player.JumpToQueueIndexAsync(idx) : Task.CompletedTask;
+        var relIdx = QueueItems.IndexOf(item);
+        if (relIdx < 0) return Task.CompletedTask;
+        var targetIdx = _currentQueueOffset + relIdx;
+        return targetIdx < _player.Snapshot.Queue.Count ? _player.JumpToQueueIndexAsync(targetIdx) : Task.CompletedTask;
     }
 
     [RelayCommand]
     private void RemoveFromQueue(TrackItemViewModel? item)
     {
         if (item is null) return;
-        var idx = QueueItems.IndexOf(item);
-        if (idx >= 0) _player.RemoveFromQueue(idx);
+        var relIdx = QueueItems.IndexOf(item);
+        if (relIdx < 0) return;
+        var targetIdx = _currentQueueOffset + relIdx;
+        if (targetIdx < _player.Snapshot.Queue.Count) _player.RemoveFromQueue(targetIdx);
     }
 
     [RelayCommand]
@@ -605,10 +925,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private Task Previous() => _player.PreviousAsync();
 
     [RelayCommand]
-    private void ToggleShuffle() => _player.ToggleShuffle();
+    private void ToggleShuffle()
+    {
+        _player.ToggleShuffle();
+        ShowToastAction?.Invoke(_player.Snapshot.Shuffle ? "Shuffle: On" : "Shuffle: Off");
+    }
 
     [RelayCommand]
-    private void CycleRepeat() => _player.CycleRepeatMode();
+    private void CycleRepeat()
+    {
+        _player.CycleRepeatMode();
+        var label = _player.Snapshot.RepeatMode switch
+        {
+            PlaybackRepeatMode.All => "Loop: All",
+            PlaybackRepeatMode.One => "Loop: Current Song",
+            _ => "Loop: Off"
+        };
+        ShowToastAction?.Invoke(label);
+    }
 
     [RelayCommand]
     private void ToggleMute() => _player.ToggleMute();
@@ -715,11 +1049,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         await LoadHomeCatalogAsync();
     }
 
+    partial void OnNowPlayingMobileTabChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsNowPlayingSongActive));
+        OnPropertyChanged(nameof(IsNowPlayingLyricsActive));
+        OnPropertyChanged(nameof(IsNowPlayingQueueActive));
+        OnPropertyChanged(nameof(IsSongCoverViewVisible));
+        OnPropertyChanged(nameof(IsMobileLyricsActive));
+        OnPropertyChanged(nameof(IsMobileQueueActive));
+    }
+
+    partial void OnIsCompactLayoutChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsSongCoverViewVisible));
+        OnPropertyChanged(nameof(IsMobileLyricsActive));
+        OnPropertyChanged(nameof(IsMobileQueueActive));
+    }
+
+    [RelayCommand]
+    private void SelectNowPlayingMobileTab(int tab) => NowPlayingMobileTab = tab;
+
     [RelayCommand]
     private void OpenNowPlaying()
     {
-        IsNowPlayingOpen = true;
-        SidePanelTabIndex = 1; // Open with Lyrics on modal!
+        ShowNowPlayingOverlay();
     }
 
     [RelayCommand]
@@ -728,8 +1081,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ToggleLyricsView()
     {
-        IsNowPlayingOpen = true;
         SidePanelTabIndex = 1;
+        NowPlayingMobileTab = 1;
+        ShowNowPlayingOverlay();
+    }
+
+    private void ShowNowPlayingOverlay()
+    {
+        if (IsNowPlayingOpen) return;
+        IsNowPlayingModalVisible = true;
+        Dispatcher.UIThread.Post(() => IsNowPlayingOpen = true, DispatcherPriority.Loaded);
     }
 
     [RelayCommand]
@@ -737,14 +1098,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         IsNowPlayingOpen = true;
         SidePanelTabIndex = 1;
+        NowPlayingMobileTab = 1;
     }
 
     [RelayCommand]
     private void CloseLyricsView() => IsNowPlayingOpen = false;
 
     [RelayCommand]
-    private void SelectNav(int index)
+    private void BackToMusic()
     {
+        SelectedNavIndex = 0;
+        IsNowPlayingOpen = false;
+        IsLyricsViewOpen = false;
+    }
+
+    [RelayCommand]
+    private void SelectNav(object? parameter)
+    {
+        int index = 0;
+        if (parameter is int i) index = i;
+        else if (parameter is string s && int.TryParse(s, out var parsed)) index = parsed;
+        else if (parameter is not null)
+        {
+            try { index = Convert.ToInt32(parameter); } catch { }
+        }
+
         SelectedNavIndex = index;
         IsNowPlayingOpen = false;
         IsLyricsViewOpen = false;
@@ -803,6 +1181,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             LikedTracks.Insert(0, WrapTrack(track));
         }
+        SyncFavouritePlaylist();
         RefreshAllTrackStates();
     }
 
@@ -815,7 +1194,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task EnqueueDownloadCurrent()
     {
-        if (CurrentTrack is not null) await EnqueueDownloadTrackAsync(CurrentTrack);
+        if (CurrentTrack is null) return;
+        if (IsCurrentTrackDownloaded)
+        {
+            ShowToastAction?.Invoke("Already saved for offline playback");
+            return;
+        }
+        ShowToastAction?.Invoke($"Downloading \"{CurrentTrack.Title}\"...");
+        await EnqueueDownloadTrackAsync(CurrentTrack);
     }
 
     private async Task EnqueueDownloadTrackAsync(TantifyTrack track)
@@ -830,10 +1216,115 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         };
         var vm = new DownloadTaskViewModel(task);
         DownloadQueue.Insert(0, vm);
+
+        // Show downloading song directly in the single unified Downloads list
+        if (!DownloadedTracks.Any(d => d.Id == track.Id))
+        {
+            var pendingRow = new TrackItemViewModel(track)
+            {
+                IsDownloading = true,
+                DownloadProgress = 2
+            };
+            DownloadedTracks.Insert(0, pendingRow);
+        }
+
         OnPropertyChanged(nameof(HasDownloadQueue));
         RefreshAllTrackStates();
 
         await RunDownloadAsync(vm, task);
+    }
+
+    [RelayCommand]
+    private async Task ReloadLibraryDataAsync()
+    {
+        await LoadLibraryDataAsync();
+        PushPlayerConfig();
+    }
+
+    [RelayCommand]
+    private async Task SyncSharedDownloadsAndRefreshAsync()
+    {
+        await LoadLibraryDataAsync();
+        PushPlayerConfig();
+    }
+
+    [RelayCommand]
+    private async Task ShareTrackAsync(TrackItemViewModel? item)
+    {
+        if (item is null) return;
+        await _platform.ShareTrackAsync(item.Track);
+        if (IsDesktop)
+            ShowToastAction?.Invoke("Copied share text to clipboard");
+    }
+
+    [RelayCommand]
+    private async Task DeleteTrackAsync(TrackItemViewModel? item)
+    {
+        if (item is null) return;
+
+        var removed = false;
+        var path = item.Track.LocalPath;
+
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            removed = await _platform.DeleteLocalAudioFileAsync(path);
+        }
+
+        // Remove matching records from Downloads and/or Local library
+        var dlMatches = DownloadedTracks.Where(d =>
+            d.Id == item.Id || (!string.IsNullOrWhiteSpace(path) && string.Equals(d.Track.LocalPath, path, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        foreach (var dl in dlMatches)
+        {
+            await _db.RemoveDownloadedTrackAsync(dl.Id);
+            DownloadedTracks.Remove(dl);
+            removed = true;
+        }
+
+        var localMatches = LocalTracks.Where(l =>
+            l.Id == item.Id || (!string.IsNullOrWhiteSpace(path) && string.Equals(l.Track.LocalPath, path, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        if (localMatches.Count > 0)
+        {
+            foreach (var loc in localMatches) LocalTracks.Remove(loc);
+            await _db.ReplaceLocalTracksAsync(LocalTracks.Select(l => l.Track).ToList());
+            removed = true;
+        }
+
+        PushPlayerConfig();
+        RefreshAllTrackStates();
+        RebuildHomeFeedHighlights();
+        ShowToastAction?.Invoke(removed ? $"Deleted \"{item.Title}\"" : "Unable to delete this track");
+    }
+
+    [RelayCommand]
+    private Task SetLocalFilterPresetAsync(string? preset)
+    {
+        if (string.IsNullOrWhiteSpace(preset)) return Task.CompletedTask;
+        var parts = preset.Split(',');
+        if (parts.Length >= 2)
+        {
+            LocalMinDurationInput = parts[0].Trim();
+            LocalMinSizeKbInput = parts[1].Trim();
+        }
+        return ApplyLocalFiltersAsync();
+    }
+
+    [RelayCommand]
+    private async Task ApplyLocalFiltersAsync()
+    {
+        var minDur = int.TryParse(LocalMinDurationInput.Trim(), out var d) ? Math.Max(0, d) : 0;
+        var minKb = int.TryParse(LocalMinSizeKbInput.Trim(), out var k) ? Math.Max(0, k) : 0;
+        LocalMinDurationInput = minDur.ToString();
+        LocalMinSizeKbInput = minKb.ToString();
+
+        await UpdatePreferencesAsync(p => p with
+        {
+            MinLocalAudioDurationSeconds = minDur,
+            MinLocalAudioSizeKb = minKb
+        });
+        await RescanLocalAsync();
+        ShowToastAction?.Invoke($"Filtered: >={minDur}s, >={minKb}KB ({LocalTracks.Count} tracks)");
     }
 
     private async Task RunDownloadAsync(DownloadTaskViewModel vm, DownloadTask task)
@@ -852,7 +1343,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         vm.Update(updated);
                         RefreshDownloadProgress(updated.Track.Id, updated.Progress, updated.IsActive);
                     });
-                });
+                },
+                saveToSharedFolder: _platform.SaveDownloadToSharedFolderAsync);
 
             await _db.SaveDownloadedTrackAsync(completed);
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -869,7 +1361,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Dispatcher.UIThread.Post(() =>
             {
                 vm.Update(task with { Status = DownloadStatus.Cancelled });
+                RemovePendingDownloadRow(task.Track.Id);
                 RefreshAllTrackStates();
+                ShowToastAction?.Invoke($"Cancelled \"{task.Track.Title}\"");
             });
         }
         catch (Exception ex)
@@ -877,9 +1371,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Dispatcher.UIThread.Post(() =>
             {
                 vm.Update(task with { Status = DownloadStatus.Failed, ErrorMessage = ex.Message });
+                RemovePendingDownloadRow(task.Track.Id);
                 RefreshAllTrackStates();
+                ShowToastAction?.Invoke($"Download failed: {ex.Message}");
             });
         }
+    }
+
+    private void RemovePendingDownloadRow(string trackId)
+    {
+        var pending = DownloadedTracks.FirstOrDefault(d =>
+            d.Id == trackId && d.Track.SourceKind != TrackSourceKind.Downloaded);
+        if (pending is not null)
+            DownloadedTracks.Remove(pending);
+    }
+
+    [RelayCommand]
+    private void CancelTrackDownload(TrackItemViewModel? item)
+    {
+        if (item is null) return;
+        var active = DownloadQueue.FirstOrDefault(d => d.Task.Track.Id == item.Id && d.IsActive);
+        if (active is not null)
+            _downloadManager.Cancel(active.Id);
     }
 
     [RelayCommand]
@@ -912,8 +1425,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task DeleteDownload(TrackItemViewModel? item)
     {
         if (item is null) return;
-        if (!string.IsNullOrWhiteSpace(item.Track.LocalPath) && File.Exists(item.Track.LocalPath))
-            File.Delete(item.Track.LocalPath);
+        await _platform.DeleteLocalAudioFileAsync(item.Track.LocalPath);
         await _db.RemoveDownloadedTrackAsync(item.Id);
         DownloadedTracks.Remove(item);
         PushPlayerConfig();
@@ -940,7 +1452,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task DeletePlaylist(PlaylistViewModel? vm)
     {
-        if (vm is null) return;
+        if (vm is null || vm.IsSystemFavourite) return;
         await _db.DeletePlaylistAsync(vm.Id);
         Playlists.Remove(vm);
         if (SelectedPlaylist?.Id == vm.Id) SelectedPlaylist = null;
@@ -971,6 +1483,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task AddPickerTrackToPlaylist(PlaylistViewModel? playlist)
     {
         if (playlist is null || PlaylistPickerTrack is null) return;
+        if (playlist.IsSystemFavourite)
+        {
+            if (!LikedTracks.Any(t => t.Id == PlaylistPickerTrack.Id))
+                await ToggleLikeTrackAsync(PlaylistPickerTrack);
+            ClosePlaylistPicker();
+            return;
+        }
         await _db.AddTrackToPlaylistAsync(playlist.Id, PlaylistPickerTrack);
         await ReloadPlaylistsAsync();
         ClosePlaylistPicker();
@@ -980,8 +1499,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task RemoveTrackFromSelectedPlaylist(TrackItemViewModel? item)
     {
         if (SelectedPlaylist is null || item is null) return;
+        if (SelectedPlaylist.IsSystemFavourite)
+        {
+            await ToggleLikeTrackAsync(item.Track);
+            return;
+        }
         await _db.RemoveTrackFromPlaylistAsync(SelectedPlaylist.Id, item.Id);
         await ReloadPlaylistsAsync();
+    }
+
+    private PlaylistViewModel BuildFavouritePlaylistViewModel()
+    {
+        var favTracks = LikedTracks.Select(t => WrapTrack(t.Track)).ToList();
+        var pl = new TantifyPlaylist
+        {
+            Id = PlaylistViewModel.FavouritePlaylistId,
+            Name = "Favourite",
+            Description = "All your liked songs",
+            Tracks = LikedTracks.Select(t => t.Track).ToList()
+        };
+        return new PlaylistViewModel(pl, favTracks);
+    }
+
+    private void SyncFavouritePlaylist()
+    {
+        var wasFavSelected = SelectedPlaylist?.IsSystemFavourite == true;
+        var favVm = BuildFavouritePlaylistViewModel();
+        if (Playlists.Count > 0 && Playlists[0].IsSystemFavourite)
+            Playlists[0] = favVm;
+        else
+            Playlists.Insert(0, favVm);
+
+        if (wasFavSelected)
+            SelectedPlaylist = favVm;
     }
 
     private async Task ReloadPlaylistsAsync()
@@ -989,6 +1539,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var selectedId = SelectedPlaylist?.Id;
         var list = await _db.GetPlaylistsAsync();
         Playlists.Clear();
+        var favVm = BuildFavouritePlaylistViewModel();
+        Playlists.Add(favVm);
+        if (selectedId == favVm.Id) SelectedPlaylist = favVm;
+
         foreach (var pl in list)
         {
             var vm = new PlaylistViewModel(pl, pl.Tracks.Select(WrapTrack).ToList());
@@ -1001,29 +1555,181 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task RescanLocalAsync()
     {
-        var tracks = await _localLibrary.ScanFoldersAsync(Preferences.LocalMusicFolders);
-        await _db.ReplaceLocalTracksAsync(tracks);
-        await Dispatcher.UIThread.InvokeAsync(() =>
+        if (!await _localScanLock.WaitAsync(0))
+            return;
+
+        try
         {
-            ReplaceItems(LocalTracks, tracks);
-            RefreshAllTrackStates();
-        });
+            await Dispatcher.UIThread.InvokeAsync(() => IsRescanningLocal = true);
+            var tracks = await _localLibrary.ScanFoldersAsync(
+                Preferences.LocalMusicFolders,
+                Preferences.MinLocalAudioDurationSeconds,
+                Preferences.MinLocalAudioSizeKb);
+            await _db.ReplaceLocalTracksAsync(tracks);
+
+            if (!Preferences.HasCompletedInitialLocalScan)
+            {
+                await UpdatePreferencesAsync(p => p with { HasCompletedInitialLocalScan = true });
+            }
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                ReplaceItems(LocalTracks, tracks);
+                RefreshAllTrackStates();
+                RebuildHomeFeedHighlights();
+            });
+        }
+        finally
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => IsRescanningLocal = false);
+            _localScanLock.Release();
+        }
     }
 
     [RelayCommand]
     private async Task AddLocalFolderAsync()
     {
-        var dir = await _platform.PickFolderAsync("Select Local Music Folder");
-        if (string.IsNullOrWhiteSpace(dir)) return;
-        if (!Preferences.LocalMusicFolders.Contains(dir, StringComparer.OrdinalIgnoreCase))
+        if (IsDesktop)
         {
-            await UpdatePreferencesAsync(p => p with
-            {
-                LocalMusicFolders = p.LocalMusicFolders.Append(dir).ToList()
-            });
-            SyncFolderCollection();
-            await RescanLocalAsync();
+            var dir = await _platform.PickFolderAsync("Select Local Music Folder");
+            await TryCommitLocalFolderAsync(dir);
+            return;
         }
+
+        OpenInAppFolderPicker();
+    }
+
+    public void OpenInAppFolderPicker(string? initialPath = null)
+    {
+        var candidates = new[]
+        {
+            "/storage/emulated/0",
+            Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
+            Environment.GetFolderPath(Environment.SpecialFolder.Personal),
+            AppContext.BaseDirectory
+        };
+
+        var root = initialPath;
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+            root = candidates.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p)) ?? "/";
+
+        PopulateQuickFolderSuggestions();
+        LoadFolderPickerDirectory(root);
+        FolderPickerCustomPath = string.Empty;
+        IsFolderPickerOpen = true;
+    }
+
+    private void PopulateQuickFolderSuggestions()
+    {
+        FolderPickerQuickPaths.Clear();
+        var storageRoot = Directory.Exists("/storage/emulated/0")
+            ? "/storage/emulated/0"
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+        var knownNames = new[] { "Music", "Download", "Downloads", "Audio", "Recordings", "Podcasts", "Songs" };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in knownNames)
+        {
+            var full = Path.Combine(storageRoot, name);
+            if (Directory.Exists(full) && seen.Add(full))
+            {
+                FolderPickerQuickPaths.Add(new FolderEntryOption(name, full, false));
+            }
+        }
+    }
+
+    private void LoadFolderPickerDirectory(string path)
+    {
+        FolderPickerCurrentPath = path;
+        FolderPickerEntries.Clear();
+
+        try
+        {
+            var parent = Directory.GetParent(path);
+            if (parent is not null && !string.Equals(path, "/storage/emulated/0", StringComparison.OrdinalIgnoreCase))
+            {
+                FolderPickerEntries.Add(new FolderEntryOption(".. (Up one folder)", parent.FullName, true));
+            }
+
+            foreach (var dir in Directory.EnumerateDirectories(path)
+                         .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase))
+            {
+                var name = Path.GetFileName(dir);
+                if (string.IsNullOrWhiteSpace(name) || name.StartsWith('.')) continue;
+                if (name.Equals("Android", StringComparison.OrdinalIgnoreCase)) continue;
+                FolderPickerEntries.Add(new FolderEntryOption(name, dir, false));
+            }
+        }
+        catch { }
+    }
+
+    [RelayCommand]
+    private void CloseFolderPicker() => IsFolderPickerOpen = false;
+
+    [RelayCommand]
+    private void NavigateFolderPicker(FolderEntryOption? entry)
+    {
+        if (entry is not null && Directory.Exists(entry.FullPath))
+            LoadFolderPickerDirectory(entry.FullPath);
+    }
+
+    [RelayCommand]
+    private async Task SelectFolderEntryAsync(FolderEntryOption? entry)
+    {
+        if (entry is null) return;
+        IsFolderPickerOpen = false;
+        await TryCommitLocalFolderAsync(entry.FullPath);
+    }
+
+    [RelayCommand]
+    private async Task AddCurrentFolderPickerPathAsync()
+    {
+        var path = string.IsNullOrWhiteSpace(FolderPickerCustomPath)
+            ? FolderPickerCurrentPath
+            : FolderPickerCustomPath.Trim();
+
+        IsFolderPickerOpen = false;
+        await TryCommitLocalFolderAsync(path);
+    }
+
+    [RelayCommand]
+    private async Task UseSystemFolderPickerAsync()
+    {
+        IsFolderPickerOpen = false;
+        var dir = await _platform.PickFolderAsync("Select Local Music Folder");
+        if (dir == "__SYSTEM_PICKER_UNAVAILABLE__")
+        {
+            ShowToastAction?.Invoke("System folder picker unavailable here — pick from folder list");
+            OpenInAppFolderPicker();
+            return;
+        }
+        await TryCommitLocalFolderAsync(dir);
+    }
+
+    private async Task TryCommitLocalFolderAsync(string? dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir) || dir == "__SYSTEM_PICKER_UNAVAILABLE__")
+            return;
+
+        if (!Directory.Exists(dir))
+        {
+            ShowToastAction?.Invoke($"Folder not accessible: {dir}");
+            return;
+        }
+
+        if (Preferences.LocalMusicFolders.Contains(dir, StringComparer.OrdinalIgnoreCase))
+        {
+            ShowToastAction?.Invoke("Folder already added");
+            return;
+        }
+
+        await UpdatePreferencesAsync(p => p with
+        {
+            LocalMusicFolders = p.LocalMusicFolders.Append(dir).ToList()
+        });
+        SyncFolderCollection();
+        ShowToastAction?.Invoke($"Added {Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, '/'))}, scanning...");
+        await RescanLocalAsync();
     }
 
     [RelayCommand]
@@ -1044,6 +1750,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task ChangeDownloadDirectoryAsync()
     {
         var dir = await _platform.PickFolderAsync("Choose Download Directory");
+        if (dir == "__SYSTEM_PICKER_UNAVAILABLE__")
+        {
+            ShowToastAction?.Invoke("System folder picker unavailable on this device");
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(dir))
             await UpdatePreferencesAsync(p => p with { DownloadDirectory = dir });
     }
@@ -1052,6 +1763,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task SetThemeMode(AppThemeMode mode)
         => UpdatePreferencesAsync(p => p with { ThemeMode = mode });
+
+    [RelayCommand]
+    private async Task SetIconPreset(AppIconPreset preset)
+    {
+        await UpdatePreferencesAsync(p => p with { IconPreset = preset });
+        _platform.ApplyAppIconPreset(preset);
+        ShowToastAction?.Invoke($"App icon preset: {preset}");
+    }
 
     [RelayCommand]
     private Task ToggleTheme()
@@ -1076,8 +1795,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task SetMetadataPluginAsync(string pluginId)
     {
+        _registry.ClearCache();
         await UpdatePreferencesAsync(p => p with { ActiveMetadataPluginId = pluginId });
-        await LoadHomeCatalogAsync();
+        await LoadHomeCatalogAsync(forceRefresh: true);
     }
 
     public Task SetAudioPluginAsync(string pluginId)
@@ -1121,12 +1841,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             .GroupBy(t => t.Id)
             .ToDictionary(g => g.Key, g => g.First().Track.LocalPath!);
 
+        _player.AutoplaySimilarMusic = Preferences.AutoplaySimilarMusic;
+        IsAutoplayEnabled = Preferences.AutoplaySimilarMusic;
+
         _player.UpdateConfig(
             Preferences.ActiveAudioPluginId,
             Preferences.StreamingQuality,
             Preferences.PreferOfflineFiles,
             map);
     }
+
+    private bool _themeVariantSubscribed;
 
     private void ApplyTheme(UserPreferences prefs)
     {
@@ -1138,10 +1863,37 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ => ThemeVariant.Default
         };
 
-        IsLightMode = prefs.ThemeMode == AppThemeMode.Light;
+        if (!_themeVariantSubscribed)
+        {
+            _themeVariantSubscribed = true;
+            Application.Current.ActualThemeVariantChanged += (s, e) =>
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (Preferences.ThemeMode == AppThemeMode.System)
+                    {
+                        ApplyTheme(Preferences);
+                    }
+                });
+            };
+        }
+
+        var isActualLight = Application.Current.ActualThemeVariant == ThemeVariant.Light;
+        IsLightMode = prefs.ThemeMode == AppThemeMode.Light || (prefs.ThemeMode == AppThemeMode.System && isActualLight);
         GlassTintColor = IsLightMode
             ? Color.Parse("#FFFFFF")
             : (prefs.AmoledBlack ? Colors.Black : Color.Parse("#090C12"));
+
+        OnPropertyChanged(nameof(IsSystemTheme));
+        OnPropertyChanged(nameof(IsDarkTheme));
+        OnPropertyChanged(nameof(IsLightTheme));
+        OnPropertyChanged(nameof(IsAdaptiveIcon));
+        OnPropertyChanged(nameof(IsRoundedIcon));
+        OnPropertyChanged(nameof(IsCircleIcon));
+        OnPropertyChanged(nameof(IsSquareIcon));
+        OnPropertyChanged(nameof(IsRoundedOrAdaptiveIcon));
+        OnPropertyChanged(nameof(SplashIconCornerRadius));
+        OnPropertyChanged(nameof(TitleIconCornerRadius));
 
         if (Color.TryParse(prefs.AccentColorHex, out var accent))
         {
@@ -1213,29 +1965,66 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             Application.Current.Resources.Remove("TantifyBgBrush");
         }
+
+        if (CurrentTrack is not null)
+        {
+            PlaybackStateChanged?.Invoke(CurrentTrack, IsPlaying);
+        }
+
+        RebuildDesktopAmbientBrushes();
+        OnPropertyChanged(nameof(AmbientBlurOpacity));
     }
 
     private void RebuildHomeFeedHighlights()
     {
         QuickPickTracks.Clear();
-        var picks = PlayHistory.Select(t => t.Track)
-            .Concat(DownloadedTracks.Select(t => t.Track))
-            .Concat(CatalogSections.SelectMany(s => s.RawTracks))
+
+        var candidateTracks = new List<TantifyTrack>();
+        candidateTracks.AddRange(PlayHistory.Select(t => t.Track).Take(4));
+        candidateTracks.AddRange(DownloadedTracks.Select(t => t.Track).Take(2));
+
+        var offset = _homeRefreshCount;
+        // Interleave top tracks from each section with rotating offset so manual refresh updates Quick Picks
+        foreach (var sec in CatalogSections)
+        {
+            if (sec.RawTracks.Count == 0) continue;
+            var skip = (offset * 2) % sec.RawTracks.Count;
+            candidateTracks.AddRange(sec.RawTracks.Skip(skip).Take(2));
+        }
+
+        var picks = candidateTracks
             .GroupBy(t => t.Id)
             .Select(g => g.First())
-            .Take(6);
+            .Take(8)
+            .ToList();
+
+        if (picks.Count < 8)
+        {
+            var remaining = CatalogSections.SelectMany(s => s.RawTracks)
+                .Where(t => !picks.Any(p => p.Id == t.Id))
+                .Take(8 - picks.Count);
+            picks.AddRange(remaining);
+        }
 
         foreach (var t in picks)
             QuickPickTracks.Add(WrapTrack(t));
 
         FeaturedTopTracks.Clear();
-        var top = CatalogSections.FirstOrDefault()?.RawTracks.Take(5) ?? [];
+        var topSection = CatalogSections.Count > 0
+            ? CatalogSections[offset % Math.Min(CatalogSections.Count, 3)]
+            : null;
+        var top = topSection is not null && topSection.RawTracks.Count > 0
+            ? topSection.RawTracks.Skip((offset * 2) % topSection.RawTracks.Count).Take(5)
+            : [];
         foreach (var t in top)
             FeaturedTopTracks.Add(WrapTrack(t));
 
         OnPropertyChanged(nameof(HasQuickPicks));
         OnPropertyChanged(nameof(HasFeaturedTopTracks));
     }
+
+    private string? _lastAppliedTrackId;
+    private bool _lastAppliedIsPlaying;
 
     private void ApplyPlayerSnapshot(PlayerSnapshot snap)
     {
@@ -1257,26 +2046,63 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             QualityBadge = snap.CurrentSourcedTrack?.QualityBadge ?? string.Empty;
             PlayerError = snap.ErrorMessage;
 
-            if (snap.Queue.Count != QueueItems.Count ||
-                !snap.Queue.Select(t => t.Id).SequenceEqual(QueueItems.Select(q => q.Id)))
+            _currentQueueOffset = snap.CurrentIndex >= 0
+                ? Math.Min(snap.Queue.Count, snap.CurrentIndex + 1)
+                : 0;
+            var upcoming = snap.Queue.Skip(_currentQueueOffset).ToList();
+
+            bool queueChanged = upcoming.Count != QueueItems.Count;
+            if (!queueChanged)
             {
-                ReplaceItems(QueueItems, snap.Queue);
+                for (int i = 0; i < upcoming.Count; i++)
+                {
+                    if (upcoming[i].Id != QueueItems[i].Id)
+                    {
+                        queueChanged = true;
+                        break;
+                    }
+                }
+            }
+            if (queueChanged)
+            {
+                ReplaceItems(QueueItems, upcoming);
             }
 
-            AvailableStreamOptions.Clear();
-            if (snap.CurrentSourcedTrack is not null)
+            if (!ReferenceEquals(_lastSourcedTrack, snap.CurrentSourcedTrack))
             {
-                foreach (var opt in snap.CurrentSourcedTrack.Sources)
-                    AvailableStreamOptions.Add(opt);
+                _lastSourcedTrack = snap.CurrentSourcedTrack;
+                AvailableStreamOptions.Clear();
+                if (snap.CurrentSourcedTrack is not null)
+                {
+                    foreach (var opt in snap.CurrentSourcedTrack.Sources)
+                        AvailableStreamOptions.Add(opt);
+                }
+                SelectedStreamOption = snap.CurrentSourcedTrack?.SelectedSource;
+                OnPropertyChanged(nameof(HasStreamOptions));
             }
 
             UpdateActiveLyricLine(snap.Position);
-            RefreshAllTrackStates();
+
+            bool trackChanged = snap.CurrentTrack?.Id != _lastAppliedTrackId;
+            bool playingChanged = snap.IsPlaying != _lastAppliedIsPlaying;
+            if (trackChanged || playingChanged)
+            {
+                _lastAppliedTrackId = snap.CurrentTrack?.Id;
+                _lastAppliedIsPlaying = snap.IsPlaying;
+                RefreshAllTrackStates();
+                PlaybackStateChanged?.Invoke(snap.CurrentTrack, snap.IsPlaying);
+            }
 
             if (snap.CurrentTrack is not null && snap.CurrentTrack.Id != _lastLyricsTrackId)
             {
                 _lastLyricsTrackId = snap.CurrentTrack.Id;
                 _ = LoadLyricsAsync(snap.CurrentTrack);
+            }
+
+            if (IsDesktop && snap.CurrentTrack?.Id != _lastAmbientTrackId)
+            {
+                _lastAmbientTrackId = snap.CurrentTrack?.Id;
+                _ = UpdateDesktopAmbientAsync(snap.CurrentTrack);
             }
         }
         finally
@@ -1284,6 +2110,232 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _isSeekingInternally = false;
         }
     }
+
+    public string ActiveLyricText =>
+        ActiveLyricIndex >= 0 && ActiveLyricIndex < SyncedLyrics.Count && !string.IsNullOrWhiteSpace(SyncedLyrics[ActiveLyricIndex].Text)
+            ? SyncedLyrics[ActiveLyricIndex].Text
+            : (!string.IsNullOrWhiteSpace(PlainLyrics) ? "Lyrics available (Tap to view)" : "Tap to view live lyrics");
+
+    [RelayCommand]
+    private void ToggleDesktopAmbient()
+    {
+        IsDesktopAmbientEnabled = !IsDesktopAmbientEnabled;
+        OnPropertyChanged(nameof(AmbientBlurOpacity));
+        OnPropertyChanged(nameof(AmbientGlowOpacity));
+        OnPropertyChanged(nameof(AmbientToggleLabel));
+        RebuildDesktopAmbientBrushes();
+    }
+
+    private async Task UpdateDesktopAmbientAsync(TantifyTrack? track)
+    {
+        _ambientCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _ambientCts = cts;
+
+        if (track is null)
+        {
+            _ambientPrimaryColor = Color.Parse("#9366FF");
+            _ambientSecondaryColor = Color.Parse("#4B2D9F");
+            AmbientBlurredBitmap = null;
+            OnPropertyChanged(nameof(AmbientBlurOpacity));
+            RebuildDesktopAmbientBrushes();
+            return;
+        }
+
+        try
+        {
+            var theme = await ArtworkLoader.GetAmbientThemeAsync(track, cts.Token);
+            if (cts.IsCancellationRequested) return;
+
+            if (theme is not null)
+            {
+                _ambientPrimaryColor = theme.PrimaryColor;
+                _ambientSecondaryColor = theme.SecondaryColor;
+                AmbientBlurredBitmap = theme.BlurredAmbientBitmap;
+            }
+            else
+            {
+                _ambientPrimaryColor = Color.Parse("#9366FF");
+                _ambientSecondaryColor = Color.Parse("#4B2D9F");
+                AmbientBlurredBitmap = null;
+            }
+
+            OnPropertyChanged(nameof(AmbientBlurOpacity));
+            RebuildDesktopAmbientBrushes();
+        }
+        catch { }
+    }
+
+    private void RebuildDesktopAmbientBrushes()
+    {
+        if (!IsDesktop || !IsDesktopAmbientEnabled)
+        {
+            AmbientBaseBrush = IsLightMode
+                ? new SolidColorBrush(Color.Parse("#F4F4F7"))
+                : new SolidColorBrush(Color.Parse("#0B0B10"));
+            AmbientPrimaryGlowBrush = Brushes.Transparent;
+            AmbientSecondaryGlowBrush = Brushes.Transparent;
+            AmbientThumbHaloBrush = Brushes.Transparent;
+            AmbientScrimBrush = Brushes.Transparent;
+            AmbientGlassPanelBrush = IsLightMode
+                ? new SolidColorBrush(Color.Parse("#D0FFFFFF"))
+                : new SolidColorBrush(Color.Parse("#4D12121A"));
+            AmbientGlassBorderBrush = IsLightMode
+                ? new SolidColorBrush(Color.Parse("#18000000"))
+                : new SolidColorBrush(Color.Parse("#1FFFFFFF"));
+            AmbientQueueCardBrush = IsLightMode
+                ? new SolidColorBrush(Color.Parse("#99FFFFFF"))
+                : new SolidColorBrush(Color.Parse("#1CFFFFFF"));
+            return;
+        }
+
+        var primary = _ambientPrimaryColor;
+        var secondary = _ambientSecondaryColor;
+
+        if (IsLightMode)
+        {
+            var top = BlendColor(Color.Parse("#F5F5FA"), primary, 0.20);
+            var mid = BlendColor(Color.Parse("#F0EFF7"), secondary, 0.14);
+            var bot = BlendColor(Color.Parse("#EAE9F2"), primary, 0.12);
+            AmbientBaseBrush = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(top, 0), new GradientStop(mid, 0.55), new GradientStop(bot, 1) }
+            };
+            AmbientPrimaryGlowBrush = new RadialGradientBrush
+            {
+                Center = new RelativePoint(0.25, 0.45, RelativeUnit.Relative),
+                GradientOrigin = new RelativePoint(0.25, 0.45, RelativeUnit.Relative),
+                RadiusX = new RelativeScalar(0.65, RelativeUnit.Relative),
+                RadiusY = new RelativeScalar(0.75, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(105, primary.R, primary.G, primary.B), 0),
+                    new GradientStop(Color.FromArgb(35, primary.R, primary.G, primary.B), 0.55),
+                    new GradientStop(Color.FromArgb(0, primary.R, primary.G, primary.B), 1)
+                }
+            };
+            AmbientSecondaryGlowBrush = new RadialGradientBrush
+            {
+                Center = new RelativePoint(0.78, 0.58, RelativeUnit.Relative),
+                GradientOrigin = new RelativePoint(0.78, 0.58, RelativeUnit.Relative),
+                RadiusX = new RelativeScalar(0.60, RelativeUnit.Relative),
+                RadiusY = new RelativeScalar(0.70, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(85, secondary.R, secondary.G, secondary.B), 0),
+                    new GradientStop(Color.FromArgb(0, secondary.R, secondary.G, secondary.B), 1)
+                }
+            };
+            AmbientThumbHaloBrush = new RadialGradientBrush
+            {
+                Center = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+                GradientOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+                RadiusX = new RelativeScalar(0.5, RelativeUnit.Relative),
+                RadiusY = new RelativeScalar(0.5, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(135, primary.R, primary.G, primary.B), 0),
+                    new GradientStop(Color.FromArgb(40, primary.R, primary.G, primary.B), 0.55),
+                    new GradientStop(Color.FromArgb(0, primary.R, primary.G, primary.B), 1)
+                }
+            };
+            AmbientScrimBrush = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(115, 248, 248, 252), 0),
+                    new GradientStop(Color.FromArgb(145, 244, 244, 250), 1)
+                }
+            };
+            var glassTint = BlendColor(Color.Parse("#FFFFFF"), primary, 0.08);
+            AmbientGlassPanelBrush = new SolidColorBrush(Color.FromArgb(180, glassTint.R, glassTint.G, glassTint.B));
+            AmbientGlassBorderBrush = new SolidColorBrush(Color.FromArgb(65, primary.R, primary.G, primary.B));
+            AmbientQueueCardBrush = new SolidColorBrush(Color.FromArgb(140, 255, 255, 255));
+        }
+        else
+        {
+            var top = BlendColor(Color.Parse("#0A0A10"), primary, 0.28);
+            var mid = BlendColor(Color.Parse("#08080D"), secondary, 0.18);
+            var bot = BlendColor(Color.Parse("#050508"), primary, 0.14);
+            AmbientBaseBrush = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(top, 0), new GradientStop(mid, 0.52), new GradientStop(bot, 1) }
+            };
+            AmbientPrimaryGlowBrush = new RadialGradientBrush
+            {
+                Center = new RelativePoint(0.24, 0.44, RelativeUnit.Relative),
+                GradientOrigin = new RelativePoint(0.24, 0.44, RelativeUnit.Relative),
+                RadiusX = new RelativeScalar(0.68, RelativeUnit.Relative),
+                RadiusY = new RelativeScalar(0.78, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(125, primary.R, primary.G, primary.B), 0),
+                    new GradientStop(Color.FromArgb(48, primary.R, primary.G, primary.B), 0.52),
+                    new GradientStop(Color.FromArgb(0, primary.R, primary.G, primary.B), 1)
+                }
+            };
+            AmbientSecondaryGlowBrush = new RadialGradientBrush
+            {
+                Center = new RelativePoint(0.78, 0.56, RelativeUnit.Relative),
+                GradientOrigin = new RelativePoint(0.78, 0.56, RelativeUnit.Relative),
+                RadiusX = new RelativeScalar(0.62, RelativeUnit.Relative),
+                RadiusY = new RelativeScalar(0.72, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(100, secondary.R, secondary.G, secondary.B), 0),
+                    new GradientStop(Color.FromArgb(32, secondary.R, secondary.G, secondary.B), 0.55),
+                    new GradientStop(Color.FromArgb(0, secondary.R, secondary.G, secondary.B), 1)
+                }
+            };
+            AmbientThumbHaloBrush = new RadialGradientBrush
+            {
+                Center = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+                GradientOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+                RadiusX = new RelativeScalar(0.5, RelativeUnit.Relative),
+                RadiusY = new RelativeScalar(0.5, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(155, primary.R, primary.G, primary.B), 0),
+                    new GradientStop(Color.FromArgb(55, primary.R, primary.G, primary.B), 0.55),
+                    new GradientStop(Color.FromArgb(0, primary.R, primary.G, primary.B), 1)
+                }
+            };
+            AmbientScrimBrush = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(72, 8, 8, 12), 0),
+                    new GradientStop(Color.FromArgb(132, 6, 6, 10), 1)
+                }
+            };
+            var glassTint = BlendColor(Color.Parse("#0E0E14"), primary, 0.14);
+            AmbientGlassPanelBrush = new SolidColorBrush(Color.FromArgb(118, glassTint.R, glassTint.G, glassTint.B));
+            AmbientGlassBorderBrush = new SolidColorBrush(Color.FromArgb(72, primary.R, primary.G, primary.B));
+            AmbientQueueCardBrush = new SolidColorBrush(Color.FromArgb(36, 255, 255, 255));
+        }
+    }
+
+    private static Color BlendColor(Color baseColor, Color tint, double amount)
+    {
+        var t = Math.Clamp(amount, 0.0, 1.0);
+        return Color.FromRgb(
+            (byte)Math.Clamp(baseColor.R + (tint.R - baseColor.R) * t, 0, 255),
+            (byte)Math.Clamp(baseColor.G + (tint.G - baseColor.G) * t, 0, 255),
+            (byte)Math.Clamp(baseColor.B + (tint.B - baseColor.B) * t, 0, 255));
+    }
+
+    public string CurrentAlbumUpperLabel =>
+        !string.IsNullOrWhiteSpace(CurrentTrack?.Album?.Title)
+            ? CurrentTrack!.Album!.Title.ToUpperInvariant()
+            : "SOUNDWEAVER";
 
     private async Task LoadLyricsAsync(TantifyTrack track)
     {
@@ -1295,6 +2347,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LyricsStatus = "Fetching lyrics...";
         SyncedLyrics.Clear();
         PlainLyrics = null;
+        OnPropertyChanged(nameof(ActiveLyricText));
 
         try
         {
@@ -1304,6 +2357,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (data is null || !data.HasAny)
             {
                 LyricsStatus = $"No lyrics found for \"{track.Title}\".";
+                OnPropertyChanged(nameof(ActiveLyricText));
                 return;
             }
 
@@ -1318,6 +2372,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 PlainLyrics = data.PlainLyrics;
                 LyricsStatus = string.Empty;
             }
+            OnPropertyChanged(nameof(ActiveLyricText));
         }
         catch (OperationCanceledException) { }
         finally
@@ -1340,6 +2395,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ActiveLyricIndex = activeIdx;
             for (var i = 0; i < SyncedLyrics.Count; i++)
                 SyncedLyrics[i].IsActive = i == activeIdx;
+            OnPropertyChanged(nameof(ActiveLyricText));
         }
     }
 
@@ -1378,18 +2434,36 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void RefreshAllTrackStates()
     {
         UpdateCurrentTrackFlags();
+        var likedIds = new HashSet<string>(LikedTracks.Select(l => l.Id));
+        var downloadedIds = new HashSet<string>(DownloadedTracks.Select(d => d.Id));
+        var activeDownloads = DownloadQueue.Where(d => d.IsActive)
+            .ToDictionary(d => d.Task.Track.Id, d => d.Progress);
+        var currentId = CurrentTrack?.Id;
+        var isPlaying = IsPlaying;
+
+        void Apply(TrackItemViewModel item)
+        {
+            item.IsLiked = likedIds.Contains(item.Id);
+            item.IsDownloaded = downloadedIds.Contains(item.Id) || item.Track.SourceKind == TrackSourceKind.Downloaded;
+            var isDl = activeDownloads.TryGetValue(item.Id, out var dlProg);
+            item.IsDownloading = isDl;
+            item.DownloadProgress = isDl ? dlProg : 0;
+            item.IsCurrent = currentId == item.Id;
+            item.IsPlaying = item.IsCurrent && isPlaying;
+        }
+
         foreach (var sec in CatalogSections)
-            foreach (var item in sec.Tracks) ApplyStateToItem(item);
-        foreach (var item in PlayHistory) ApplyStateToItem(item);
-        foreach (var item in SearchOnlineTracks) ApplyStateToItem(item);
-        foreach (var item in SearchLocalTracks) ApplyStateToItem(item);
-        foreach (var item in HomeSearchResults) ApplyStateToItem(item);
-        foreach (var item in LikedTracks) ApplyStateToItem(item);
-        foreach (var item in LocalTracks) ApplyStateToItem(item);
-        foreach (var item in DownloadedTracks) ApplyStateToItem(item);
-        foreach (var item in QueueItems) ApplyStateToItem(item);
+            foreach (var item in sec.Tracks) Apply(item);
+        foreach (var item in PlayHistory) Apply(item);
+        foreach (var item in SearchOnlineTracks) Apply(item);
+        foreach (var item in SearchLocalTracks) Apply(item);
+        foreach (var item in HomeSearchResults) Apply(item);
+        foreach (var item in LikedTracks) Apply(item);
+        foreach (var item in LocalTracks) Apply(item);
+        foreach (var item in DownloadedTracks) Apply(item);
+        foreach (var item in QueueItems) Apply(item);
         foreach (var pl in Playlists)
-            foreach (var item in pl.Tracks) ApplyStateToItem(item);
+            foreach (var item in pl.Tracks) Apply(item);
     }
 
     private void RefreshDownloadProgress(string trackId, double progress, bool isActive)
@@ -1407,6 +2481,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             foreach (var i in sec.Tracks) yield return i;
         foreach (var i in SearchOnlineTracks) yield return i;
         foreach (var i in HomeSearchResults) yield return i;
+        foreach (var i in DownloadedTracks) yield return i;
         foreach (var i in PlayHistory) yield return i;
         foreach (var i in LikedTracks) yield return i;
     }
@@ -1432,14 +2507,105 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             (DownloadedTracks.Any(d => d.Id == track.Id) || track.SourceKind == TrackSourceKind.Downloaded);
     }
 
+    public bool TryHandleBackNavigation()
+    {
+        if (IsFolderPickerOpen)
+        {
+            IsFolderPickerOpen = false;
+            return true;
+        }
+
+        if (IsPlaylistPickerOpen)
+        {
+            IsPlaylistPickerOpen = false;
+            return true;
+        }
+
+        if (IsNowPlayingOpen)
+        {
+            if (IsCompactLayout && NowPlayingMobileTab != 0)
+            {
+                NowPlayingMobileTab = 0;
+            }
+            else
+            {
+                IsNowPlayingOpen = false;
+            }
+            return true;
+        }
+
+        if (IsLyricsViewOpen)
+        {
+            IsLyricsViewOpen = false;
+            return true;
+        }
+
+        if (IsHomeSearchOpen || !string.IsNullOrWhiteSpace(HomeSearchInput))
+        {
+            ClearHomeSearch();
+            return true;
+        }
+
+        if (SelectedNavIndex != 0)
+        {
+            SelectedNavIndex = 0;
+            return true;
+        }
+
+        if (HomeTabIndex == 1 && SelectedPlaylist is not null)
+        {
+            SelectedPlaylist = null;
+            return true;
+        }
+
+        if (HomeTabIndex != 0)
+        {
+            _suppressTabHistory = true;
+            try
+            {
+                if (_homeTabHistory.Count > 0)
+                {
+                    var prev = _homeTabHistory.Pop();
+                    while (prev == HomeTabIndex && _homeTabHistory.Count > 0)
+                    {
+                        prev = _homeTabHistory.Pop();
+                    }
+                    HomeTabIndex = prev == HomeTabIndex ? 0 : prev;
+                }
+                else
+                {
+                    HomeTabIndex = 0;
+                }
+            }
+            finally
+            {
+                _suppressTabHistory = false;
+            }
+            return true;
+        }
+
+        var now = DateTime.UtcNow;
+        if ((now - _lastBackPressUtc).TotalSeconds <= 2.5)
+        {
+            return false; // Continuous back press on Home tab -> close app
+        }
+
+        _lastBackPressUtc = now;
+        ShowToastAction?.Invoke("Press back again to exit");
+        return true;
+    }
+
     public void Dispose()
     {
         _searchCts?.Cancel();
         _homeSearchCts?.Cancel();
         _lyricsCts?.Cancel();
+        _ambientCts?.Cancel();
+        _localScanLock.Dispose();
         _player.Dispose();
     }
 }
 
 public sealed record RegionOption(string Code, string Name);
 public sealed record PreferenceItemOption(string Key, string DisplayName, bool IsSelected);
+public sealed record FolderEntryOption(string Name, string FullPath, bool IsParent);

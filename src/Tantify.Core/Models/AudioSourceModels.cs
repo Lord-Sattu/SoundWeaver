@@ -19,6 +19,10 @@ public sealed record AudioStreamOption
     public string DisplayLabel => IsLocalFile
         ? $"Local File ({Container.ToUpperInvariant()})"
         : $"{Codec.ToUpperInvariant()} • {BitrateKbps} kbps ({PluginId})";
+
+    public string CompactLabel => IsLocalFile
+        ? $"Local ({Container.ToUpperInvariant()})"
+        : $"{Codec.ToUpperInvariant()} • {BitrateKbps}k";
 }
 
 public sealed record AudioMatchCandidate(

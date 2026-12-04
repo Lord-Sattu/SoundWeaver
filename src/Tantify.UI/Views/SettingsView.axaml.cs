@@ -14,6 +14,12 @@ public partial class SettingsView : UserControl
 
     private MainViewModel? Vm => DataContext as MainViewModel;
 
+    private void OnBackToMusicClicked(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not null)
+            Vm.BackToMusicCommand.Execute(null);
+    }
+
     private void OnMetadataPluginChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox { SelectedItem: IMetadataPlugin plugin } && Vm is not null)
@@ -50,21 +56,9 @@ public partial class SettingsView : UserControl
             _ = Vm.SetPreferOfflineAsync(ts.IsChecked ?? true);
     }
 
-    private void OnAmoledChanged(object? sender, RoutedEventArgs e)
-    {
-        if (sender is ToggleSwitch ts && Vm is not null)
-            _ = Vm.SetAmoledBlackAsync(ts.IsChecked ?? false);
-    }
-
     private void OnRemoveFolderClicked(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { DataContext: string folder })
             _ = Vm?.RemoveLocalFolderCommand.ExecuteAsync(folder);
-    }
-
-    private void OnAccentClicked(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { DataContext: string hex })
-            _ = Vm?.SetAccentColorCommand.ExecuteAsync(hex);
     }
 }

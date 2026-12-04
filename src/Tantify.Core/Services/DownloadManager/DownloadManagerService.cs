@@ -32,18 +32,20 @@ public sealed class DownloadManagerService
         string baseDir;
         if (OperatingSystem.IsAndroid())
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
-            baseDir = Path.Combine(appData, "TantiTunesDownloads");
+            var extPublic = "/storage/emulated/0/Music/SoundWeaver";
+            baseDir = Directory.Exists("/storage/emulated/0/Music")
+                ? extPublic
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Personal), "SoundWeaverDownloads");
         }
         else
         {
             var music = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
             if (string.IsNullOrWhiteSpace(music))
                 music = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            baseDir = Path.Combine(music, "TantiTunes Downloads");
+            baseDir = Path.Combine(music, "SoundWeaver");
         }
 
-        Directory.CreateDirectory(baseDir);
+        try { Directory.CreateDirectory(baseDir); } catch { }
         return baseDir;
     }
 
@@ -52,7 +54,8 @@ public sealed class DownloadManagerService
         string activeAudioPluginId,
         AudioQuality quality,
         string? customDirectory,
-        Action<DownloadTask> onProgress)
+        Action<DownloadTask> onProgress,
+        Func<string, TantifyTrack, string, Task<string?>>? saveToSharedFolder = null)
     {
         using var cts = new CancellationTokenSource();
         _activeTokens[task.Id] = cts;
@@ -71,13 +74,24 @@ public sealed class DownloadManagerService
 
             ct.ThrowIfCancellationRequested();
 
-            var dir = ResolveDownloadDirectory(customDirectory);
-            var ext = string.IsNullOrWhiteSpace(sourced.SelectedSource.Container)
+            var rawExt = string.IsNullOrWhiteSpace(sourced.SelectedSource.Container)
                 ? "m4a"
-                : sourced.SelectedSource.Container;
+                : sourced.SelectedSource.Container.TrimStart('.').ToLowerInvariant();
+            // Android MediaStore.Audio rejects ".mp4" (expects ".m4a") and ".webm" (map audio/opus to ".opus" or ".m4a" when chosen)
+            var ext = rawExt switch
+            {
+                "mp4" => "m4a",
+                "webm" => "opus",
+                _ => rawExt
+            };
             var fileName = $"{Formatters.SanitizeFilename(task.Track.ArtistDisplay)} - {Formatters.SanitizeFilename(task.Track.Title)}.{ext}";
-            var outputPath = Path.Combine(dir, fileName);
-            var tempPath = $"{outputPath}.part";
+
+            // Download first into private staging temp file, then move/export cleanly to shared folder
+            var tempDir = OperatingSystem.IsAndroid() && string.IsNullOrWhiteSpace(customDirectory)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Personal), ".dl_stage")
+                : ResolveDownloadDirectory(customDirectory);
+            Directory.CreateDirectory(tempDir);
+            var tempPath = Path.Combine(tempDir, $"{Guid.NewGuid():N}_{fileName}.part");
 
             onProgress(task with { Status = DownloadStatus.Downloading, Progress = 0.02 });
 
@@ -86,6 +100,8 @@ public sealed class DownloadManagerService
 
             if (plugin is YouTubeAudioPlugin ytPlugin && !string.IsNullOrWhiteSpace(videoId))
             {
+                ext = "m4a";
+                fileName = $"{Formatters.SanitizeFilename(task.Track.ArtistDisplay)} - {Formatters.SanitizeFilename(task.Track.Title)}.{ext}";
                 var progress = new Progress<double>(p =>
                 {
                     onProgress(task with
@@ -122,12 +138,36 @@ public sealed class DownloadManagerService
                 }
             }
 
-            if (File.Exists(outputPath)) File.Delete(outputPath);
-            File.Move(tempPath, outputPath);
+            string finalLocation;
+            if (OperatingSystem.IsAndroid() && string.IsNullOrWhiteSpace(customDirectory) && saveToSharedFolder is not null)
+            {
+                var exported = await saveToSharedFolder(tempPath, task.Track, ext);
+                if (!string.IsNullOrWhiteSpace(exported))
+                {
+                    try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                    finalLocation = exported;
+                }
+                else
+                {
+                    // Fallback ONLY to app-private writable directory (never direct POSIX write to /storage/emulated/0 on Android 11+)
+                    var privateDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Personal), "SoundWeaverDownloads");
+                    Directory.CreateDirectory(privateDir);
+                    finalLocation = Path.Combine(privateDir, fileName);
+                    if (File.Exists(finalLocation)) File.Delete(finalLocation);
+                    File.Move(tempPath, finalLocation);
+                }
+            }
+            else
+            {
+                var destDir = ResolveDownloadDirectory(customDirectory);
+                finalLocation = Path.Combine(destDir, fileName);
+                if (File.Exists(finalLocation)) File.Delete(finalLocation);
+                File.Move(tempPath, finalLocation);
+            }
 
             var completedTrack = task.Track with
             {
-                LocalPath = outputPath,
+                LocalPath = finalLocation,
                 SourceKind = TrackSourceKind.Downloaded,
                 ExternalAudioId = videoId
             };
@@ -137,7 +177,7 @@ public sealed class DownloadManagerService
                 Track = completedTrack,
                 Status = DownloadStatus.Completed,
                 Progress = 1.0,
-                OutputPath = outputPath
+                OutputPath = finalLocation
             });
 
             return completedTrack;

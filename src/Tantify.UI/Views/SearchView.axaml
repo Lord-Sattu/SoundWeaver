@@ -34,7 +34,7 @@
         </Button>
       </WrapPanel>
 
-      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsSearching}" Height="3" />
+      <ProgressBar IsIndeterminate="{Binding IsSearching}" IsVisible="{Binding IsSearching}" Height="3" />
     </StackPanel>
 
     <ScrollViewer Grid.Row="1">

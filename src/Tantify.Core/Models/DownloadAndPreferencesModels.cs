@@ -34,11 +34,20 @@ public enum AppThemeMode
     Light
 }
 
+public enum AppIconPreset
+{
+    Adaptive,
+    RoundedSquare,
+    Circle,
+    Square
+}
+
 public sealed record UserPreferences
 {
-    public AppThemeMode ThemeMode { get; init; } = AppThemeMode.Dark;
+    public AppThemeMode ThemeMode { get; init; } = AppThemeMode.System;
+    public AppIconPreset IconPreset { get; init; } = AppIconPreset.Adaptive;
     public bool AmoledBlack { get; init; }
-    public string AccentColorHex { get; init; } = "#FF6161";
+    public string AccentColorHex { get; init; } = "#9366FF";
     public AudioQuality StreamingQuality { get; init; } = AudioQuality.High;
     public AudioQuality DownloadQuality { get; init; } = AudioQuality.Lossless;
     public string ActiveMetadataPluginId { get; init; } = "jiosaavn";
@@ -47,7 +56,11 @@ public sealed record UserPreferences
     public string InvidiousInstanceUrl { get; init; } = "https://inv.nadeko.net";
     public string? DownloadDirectory { get; init; }
     public IReadOnlyList<string> LocalMusicFolders { get; init; } = [];
+    public int MinLocalAudioDurationSeconds { get; init; } = 0;
+    public int MinLocalAudioSizeKb { get; init; } = 20;
     public bool PreferOfflineFiles { get; init; } = true;
+    public bool AutoplaySimilarMusic { get; init; } = true;
+    public bool HasCompletedInitialLocalScan { get; init; }
     public double Volume { get; init; } = 0.85;
     public string CountryCode { get; init; } = GetDefaultCountryCode();
     public IReadOnlyList<string> SelectedLanguages { get; init; } = ["hindi", "english", "punjabi"];

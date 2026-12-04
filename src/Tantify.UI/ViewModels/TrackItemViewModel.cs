@@ -14,9 +14,11 @@ public sealed partial class TrackItemViewModel : ObservableObject
     public string Id => Track.Id;
     public string Title => Track.Title;
     public string ArtistDisplay => Track.ArtistDisplay;
-    public string Subtitle => Track.Album is not null
-        ? $"{Track.ArtistDisplay} • {Track.Album.Title}"
-        : Track.ArtistDisplay;
+    public string Subtitle => IsDownloading
+        ? (DownloadProgress > 1 ? $"Downloading {DownloadProgress:F0}% • {Track.ArtistDisplay}" : $"Downloading... • {Track.ArtistDisplay}")
+        : (Track.Album is not null
+            ? $"{Track.ArtistDisplay} • {Track.Album.Title}"
+            : Track.ArtistDisplay);
     public string DurationDisplay => Track.Duration > TimeSpan.Zero ? Track.DurationDisplay : "";
     public bool IsOnline => Track.SourceKind == TrackSourceKind.Online;
     public bool IsLocal => Track.SourceKind == TrackSourceKind.Local;
@@ -28,7 +30,23 @@ public sealed partial class TrackItemViewModel : ObservableObject
     [ObservableProperty] private bool _isCurrent;
     [ObservableProperty] private bool _isPlaying;
 
-    public string SourceBadge => IsLocal ? "LOCAL" : (IsDownloaded ? "OFFLINE" : string.Empty);
+    public string SourceBadge =>
+        IsDownloading ? "DOWNLOADING" :
+        IsLocal ? "LOCAL" :
+        IsDownloaded ? "OFFLINE" :
+        Track.MetadataPluginId?.ToLowerInvariant() switch
+        {
+            "jiosaavn" or "jiosaavn-api" => "JioSaavn",
+            "youtube-explode" or "youtube" => "YouTube",
+            "spotify" => "Spotify",
+            "itunes-deezer" => Track.Id.StartsWith("itunes-", StringComparison.OrdinalIgnoreCase) ? "Apple Music" : "Deezer",
+            "apple-rss" => "Apple Music",
+            "musicbrainz" => "MusicBrainz",
+            _ => Track.Id.StartsWith("yt_", StringComparison.OrdinalIgnoreCase) ? "YouTube" :
+                 Track.Id.StartsWith("saavn_", StringComparison.OrdinalIgnoreCase) ? "JioSaavn" :
+                 Track.Id.StartsWith("sp_", StringComparison.OrdinalIgnoreCase) ? "Spotify" :
+                 string.Empty
+        };
     public bool HasSourceBadge => !string.IsNullOrEmpty(SourceBadge);
     public bool CanDownload => IsOnline && !IsDownloaded && !IsDownloading;
     public string LikeIcon => IsLiked ? "♥" : "♡";
@@ -40,7 +58,18 @@ public sealed partial class TrackItemViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSourceBadge));
         OnPropertyChanged(nameof(CanDownload));
     }
-    partial void OnIsDownloadingChanged(bool value) => OnPropertyChanged(nameof(CanDownload));
+    partial void OnIsDownloadingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SourceBadge));
+        OnPropertyChanged(nameof(HasSourceBadge));
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(CanDownload));
+    }
+    partial void OnDownloadProgressChanged(double value)
+    {
+        if (IsDownloading)
+            OnPropertyChanged(nameof(Subtitle));
+    }
 }
 
 public sealed partial class DownloadTaskViewModel : ObservableObject
@@ -97,6 +126,8 @@ public sealed class CatalogSectionViewModel
 
 public sealed partial class PlaylistViewModel : ObservableObject
 {
+    public const string FavouritePlaylistId = "__favourite_playlist__";
+
     public PlaylistViewModel(TantifyPlaylist playlist, IReadOnlyList<TrackItemViewModel> tracks)
     {
         Playlist = playlist;
@@ -106,6 +137,8 @@ public sealed partial class PlaylistViewModel : ObservableObject
     public TantifyPlaylist Playlist { get; }
     public string Id => Playlist.Id;
     public string Name => Playlist.Name;
+    public bool IsSystemFavourite => string.Equals(Playlist.Id, FavouritePlaylistId, StringComparison.Ordinal);
+    public bool CanDelete => !IsSystemFavourite;
     public string TrackCountText => $"{Tracks.Count} track{(Tracks.Count == 1 ? "" : "s")}";
     public TantifyTrack? CoverTrack => Tracks.FirstOrDefault()?.Track;
     public IReadOnlyList<TrackItemViewModel> Tracks { get; }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Tantify.Core.Models;
 using YoutubeExplode;
 using YoutubeExplode.Videos.Streams;
@@ -12,6 +13,7 @@ namespace Tantify.Core.Services.Plugins;
 public sealed class YouTubeAudioPlugin : IAudioSourcePlugin
 {
     private readonly YoutubeClient _youtube;
+    private readonly ConcurrentDictionary<string, (IReadOnlyList<AudioStreamOption> Options, DateTimeOffset ExpiresAt)> _streamCache = new();
 
     public YouTubeAudioPlugin(YoutubeClient? youtubeClient = null)
     {
@@ -50,7 +52,7 @@ public sealed class YouTubeAudioPlugin : IAudioSourcePlugin
                 score,
                 video.Thumbnails.OrderByDescending(t => t.Resolution.Area).FirstOrDefault()?.Url));
 
-            if (candidates.Count >= 8) break;
+            if (candidates.Count >= 4 || (candidates.Count >= 2 && candidates[0].ConfidenceScore >= 60)) break;
         }
 
         return candidates.OrderByDescending(c => c.ConfidenceScore).ToList();
@@ -90,6 +92,12 @@ public sealed class YouTubeAudioPlugin : IAudioSourcePlugin
         AudioQuality preferredQuality = AudioQuality.High,
         CancellationToken cancellationToken = default)
     {
+        var cacheKey = candidate.SourceId;
+        if (_streamCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
+        {
+            return SortByPreferredQuality(cached.Options.ToList(), preferredQuality);
+        }
+
         var manifest = await _youtube.Videos.Streams.GetManifestAsync(candidate.SourceId, cancellationToken);
         var audioStreams = manifest.GetAudioOnlyStreams().ToList();
         if (audioStreams.Count == 0) return [];
@@ -108,6 +116,7 @@ public sealed class YouTubeAudioPlugin : IAudioSourcePlugin
             };
         }).ToList();
 
+        _streamCache[cacheKey] = (options, DateTimeOffset.UtcNow.AddHours(2));
         return SortByPreferredQuality(options, preferredQuality);
     }
 
@@ -120,17 +129,24 @@ public sealed class YouTubeAudioPlugin : IAudioSourcePlugin
     {
         var manifest = await _youtube.Videos.Streams.GetManifestAsync(videoId, cancellationToken);
         var audioStreams = manifest.GetAudioOnlyStreams()
-            .OrderByDescending(s => s.Bitrate.BitsPerSecond)
+            .OrderByDescending(s => string.Equals(s.Container.Name, "mp4", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            .ThenByDescending(s => s.Bitrate.BitsPerSecond)
             .ToList();
 
         if (audioStreams.Count == 0)
             throw new InvalidOperationException($"No audio-only stream available for {videoId}");
 
+        // Prefer MP4/AAC streams for universal Android MediaPlayer & MediaStore compatibility
+        var mp4Streams = audioStreams
+            .Where(s => string.Equals(s.Container.Name, "mp4", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var pool = mp4Streams.Count > 0 ? mp4Streams : audioStreams;
+
         var chosen = preferredQuality switch
         {
-            AudioQuality.Low => audioStreams[^1],
-            AudioQuality.Standard => audioStreams[audioStreams.Count / 2],
-            _ => audioStreams[0]
+            AudioQuality.Low => pool[^1],
+            AudioQuality.Standard => pool[pool.Count / 2],
+            _ => pool[0]
         };
 
         await _youtube.Videos.Streams.DownloadAsync(chosen, destinationFilePath, progress, cancellationToken);
@@ -140,6 +156,22 @@ public sealed class YouTubeAudioPlugin : IAudioSourcePlugin
         List<AudioStreamOption> options,
         AudioQuality quality)
     {
+        if (OperatingSystem.IsAndroid())
+        {
+            // Android native MediaPlayer buffers standard 96-160 kbps MP4/M4A (AAC) significantly faster
+            // than ultra-high DRC/WebM streams while keeping all formats available as fallbacks.
+            return quality is AudioQuality.High or AudioQuality.Lossless
+                ? options
+                    .OrderByDescending(o => string.Equals(o.Container, "mp4", StringComparison.OrdinalIgnoreCase) && o.BitrateKbps is >= 96 and <= 165 ? 2
+                        : string.Equals(o.Container, "mp4", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                    .ThenBy(o => o.BitrateKbps >= 96 ? Math.Abs(o.BitrateKbps - 128) : 999 - o.BitrateKbps)
+                    .ToList()
+                : options
+                    .OrderByDescending(o => string.Equals(o.Container, "mp4", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                    .ThenBy(o => Math.Abs(o.BitrateKbps - (int)quality))
+                    .ToList();
+        }
+
         return quality is AudioQuality.High or AudioQuality.Lossless
             ? options.OrderByDescending(o => o.BitrateKbps).ToList()
             : options.OrderBy(o => Math.Abs(o.BitrateKbps - (int)quality)).ToList();

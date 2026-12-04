@@ -35,6 +35,15 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
     private IReadOnlyList<CatalogSection>? _cachedSections;
     private string? _cachedCountry;
     private DateTimeOffset _cacheExpiry = DateTimeOffset.MinValue;
+    private int _refreshSeed;
+
+    public void ClearCache()
+    {
+        _refreshSeed++;
+        _cachedSections = null;
+        _cachedCountry = null;
+        _cacheExpiry = DateTimeOffset.MinValue;
+    }
 
     public async Task<IReadOnlyList<CatalogSection>> GetHomeSectionsAsync(
         string countryCode = "in",
@@ -47,34 +56,13 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
             return _cachedSections;
         }
 
-        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
         var ct = linkedCts.Token;
 
         var sections = new List<CatalogSection>();
 
-        // High-speed parallel fetching of top curated mixes and trending charts concurrently
-        var curatedMixes = new (string Id, string Title, string Subtitle, string Query)[]
-        {
-            ("saavn-trending-today", "Trending Today", "Hottest chartbusters right now", "Trending Today"),
-            ("saavn-bollywood-hits", "Bollywood Chartbusters", "Top Bollywood romantic & dance hits", "bollywood 2026"),
-            ("saavn-punjabi-top", "Punjabi Wave", "High voltage Punjabi hits & urban folk", "punjabi top hits"),
-            ("saavn-indian-indie", "Indian Indie & Acoustic", "Fresh acoustic & indie pop vibes", "indian indie chill")
-        };
-
-        var searchTasks = curatedMixes.Select(async m =>
-        {
-            try
-            {
-                var res = await SearchAsync(m.Query, 14, ct);
-                if (res.Tracks.Count > 0)
-                    return new CatalogSection(m.Id, m.Title, res.Tracks, m.Subtitle);
-            }
-            catch { }
-            return null;
-        }).ToList();
-
-        // Concurrently fetch official JioSaavn Top Charts
+        // 1. Fetch official JioSaavn Top Charts (Hindi Top 50, Trending Today, Most Searched, etc.)
         var chartsTask = Task.Run(async () =>
         {
             var chartSections = new List<CatalogSection>();
@@ -88,16 +76,23 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
                     using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
                     if (doc.RootElement.ValueKind == JsonValueKind.Array)
                     {
-                        var playlistTasks = new List<(string Id, string Title, string Subtitle, Task<IReadOnlyList<TantifyTrack>> Task)>();
-                        foreach (var chart in doc.RootElement.EnumerateArray())
-                        {
-                            var listId = chart.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
-                            var title = chart.TryGetProperty("title", out var tEl) ? tEl.GetString() ?? "Chart" : "Chart";
-                            var subtitle = chart.TryGetProperty("language", out var lEl) ? $"{lEl.GetString()} Top Chart" : "Trending Chart";
-                            if (string.IsNullOrEmpty(listId)) continue;
+                        var allCharts = doc.RootElement.EnumerateArray()
+                            .Select(chart => (
+                                Id: chart.TryGetProperty("id", out var idEl) ? idEl.GetString() : null,
+                                Title: chart.TryGetProperty("title", out var tEl) ? tEl.GetString() ?? "Chart" : "Chart",
+                                Subtitle: chart.TryGetProperty("language", out var lEl) ? $"{lEl.GetString()} Top Chart" : "Trending Chart"))
+                            .Where(c => !string.IsNullOrEmpty(c.Id))
+                            .ToList();
 
-                            playlistTasks.Add((listId, title, subtitle, FetchPlaylistTracksAsync(listId, 14, ct)));
-                            if (playlistTasks.Count >= 2) break;
+                        var playlistTasks = new List<(string Id, string Title, string Subtitle, Task<IReadOnlyList<TantifyTrack>> Task)>();
+                        if (allCharts.Count > 0)
+                        {
+                            var start = _refreshSeed % allCharts.Count;
+                            for (int i = 0; i < Math.Min(3, allCharts.Count); i++)
+                            {
+                                var pick = allCharts[(start + i) % allCharts.Count];
+                                playlistTasks.Add((pick.Id!, pick.Title, pick.Subtitle, FetchPlaylistTracksAsync(pick.Id!, 12, ct)));
+                            }
                         }
 
                         foreach (var pt in playlistTasks)
@@ -107,7 +102,10 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
                                 var tracks = await pt.Task;
                                 if (tracks.Count > 0)
                                 {
-                                    chartSections.Add(new CatalogSection($"saavn-chart-{pt.Id}", WebUtility.HtmlDecode(pt.Title), tracks, pt.Subtitle));
+                                    var rotated = _refreshSeed > 0 && tracks.Count > 3
+                                        ? tracks.Skip(_refreshSeed % 3).Concat(tracks.Take(_refreshSeed % 3)).ToList()
+                                        : tracks;
+                                    chartSections.Add(new CatalogSection($"saavn-chart-{pt.Id}", WebUtility.HtmlDecode(pt.Title), rotated, pt.Subtitle));
                                 }
                             }
                             catch { }
@@ -119,15 +117,100 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
             return chartSections;
         }, ct);
 
+        // 2. Fetch JioSaavn Featured Playlists (Viral Nation, Best Of Dance, Dumdaar Hits, etc.)
+        var featuredPlaylistsTask = Task.Run(async () =>
+        {
+            var featSections = new List<CatalogSection>();
+            try
+            {
+                var page = 1 + (_refreshSeed % 4);
+                var url = $"{ApiBase}?__call=content.getFeaturedPlaylists&_format=json&fetch_num=10&p={page}";
+                using var resp = await _http.GetAsync(url, ct);
+                if (resp.IsSuccessStatusCode)
+                {
+                    await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                    {
+                        var plTasks = new List<(string Id, string Title, string Subtitle, Task<IReadOnlyList<TantifyTrack>> Task)>();
+                        foreach (var item in doc.RootElement.EnumerateArray())
+                        {
+                            var listId = item.TryGetProperty("listid", out var idEl) ? idEl.GetString() : null;
+                            var title = item.TryGetProperty("listname", out var tEl) ? tEl.GetString() : null;
+                            var subtitle = item.TryGetProperty("secondary_subtitle", out var sEl) ? sEl.GetString() : null;
+                            if (string.IsNullOrEmpty(listId) || string.IsNullOrEmpty(title)) continue;
+
+                            plTasks.Add((listId, title, string.IsNullOrWhiteSpace(subtitle) ? "Curated Playlist" : subtitle, FetchPlaylistTracksAsync(listId, 10, ct)));
+                            if (plTasks.Count >= 2) break;
+                        }
+
+                        foreach (var pt in plTasks)
+                        {
+                            try
+                            {
+                                var tracks = await pt.Task;
+                                if (tracks.Count > 0)
+                                {
+                                    featSections.Add(new CatalogSection($"saavn-feat-{pt.Id}", WebUtility.HtmlDecode(pt.Title), tracks, pt.Subtitle));
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return featSections;
+        }, ct);
+
+        // 3. Rotating Discovery Queries driven by user language/genre + refresh seed so pull-to-refresh always discovers fresh tracks
+        var lang0 = SelectedLanguages.ElementAtOrDefault(_refreshSeed % Math.Max(1, SelectedLanguages.Count)) ?? "hindi";
+        var genre0 = SelectedGenres.ElementAtOrDefault(_refreshSeed % Math.Max(1, SelectedGenres.Count)) ?? "Bollywood";
+        var queryPool = new (string Id, string Title, string Subtitle, string Query)[]
+        {
+            ("saavn-fresh-hits", "Fresh Chartbusters", "Top trending Hindi & Bollywood hits", "bollywood trending 2026"),
+            ("saavn-punjabi-top", "Punjabi Wave", "High voltage Punjabi hits & urban folk", "punjabi latest hits"),
+            ("saavn-chill-mix", "Chill & Lo-Fi Vibes", "Late night soothing & acoustic favorites", $"{lang0} lofi chill"),
+            ("saavn-romantic-hits", "Romantic Mix", "Melodic love songs & heartfelt tracks", $"{lang0} romantic hits"),
+            ("saavn-mood-picks", $"{genre0} Spotlight", $"Fresh picks in {genre0} & {lang0}", $"{lang0} {genre0} top songs"),
+            ("saavn-indie-unplugged", "Indie & Unplugged", "Acoustic sessions & indie discoveries", "indian indie unplugged")
+        };
+
+        var idxA = (_refreshSeed * 2) % queryPool.Length;
+        var idxB = (idxA + 1) % queryPool.Length;
+        var dynamicQueries = new[] { queryPool[idxA], queryPool[idxB] };
+
+        var searchTasks = dynamicQueries.Select(async m =>
+        {
+            try
+            {
+                var page = 1 + (_refreshSeed % 3);
+                var res = await SearchPagedAsync(m.Query, 10, page, ct);
+                if (res.Tracks.Count == 0 && page > 1)
+                    res = await SearchPagedAsync(m.Query, 10, 1, ct);
+                if (res.Tracks.Count > 0)
+                    return new CatalogSection(m.Id, m.Title, res.Tracks, m.Subtitle);
+            }
+            catch { }
+            return null;
+        }).ToList();
+
         try
         {
-            var searchResults = await Task.WhenAll(searchTasks);
             var chartResults = await chartsTask;
+            var featResults = await featuredPlaylistsTask;
+            var searchResults = await Task.WhenAll(searchTasks);
 
             foreach (var cr in chartResults)
             {
                 if (cr is not null && !sections.Any(s => s.Id == cr.Id))
                     sections.Add(cr);
+            }
+
+            foreach (var fr in featResults)
+            {
+                if (fr is not null && !sections.Any(s => s.Id == fr.Id))
+                    sections.Add(fr);
             }
 
             foreach (var sr in searchResults)
@@ -137,6 +220,22 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
             }
         }
         catch { }
+
+        // 4. Apple Music RSS Fallback if JioSaavn failed completely
+        if (sections.Count == 0)
+        {
+            try
+            {
+                var appleFallback = new AppleRssMetadataPlugin(_http);
+                var appleSections = await appleFallback.GetHomeSectionsAsync(CountryCode, ct);
+                foreach (var sec in appleSections)
+                {
+                    if (!sections.Any(s => s.Id == sec.Id))
+                        sections.Add(sec);
+                }
+            }
+            catch { }
+        }
 
         if (sections.Count > 0)
         {
@@ -148,7 +247,10 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
         return sections;
     }
 
-    public async Task<SearchResults> SearchAsync(string query, int limit = 25, CancellationToken cancellationToken = default)
+    public Task<SearchResults> SearchAsync(string query, int limit = 25, CancellationToken cancellationToken = default)
+        => SearchPagedAsync(query, limit, page: 1, cancellationToken);
+
+    private async Task<SearchResults> SearchPagedAsync(string query, int limit, int page, CancellationToken cancellationToken)
     {
         var trimmed = query.Trim();
         if (string.IsNullOrEmpty(trimmed)) return SearchResults.Empty();
@@ -157,7 +259,7 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
         {
             var encoded = Uri.EscapeDataString(trimmed);
             var cc = !string.IsNullOrWhiteSpace(CountryCode) ? CountryCode.ToLowerInvariant() : "in";
-            var url = $"{ApiBase}?__call=search.getResults&_format=json&_marker=0&cc={cc}&q={encoded}&n={limit}&p=1";
+            var url = $"{ApiBase}?__call=search.getResults&_format=json&_marker=0&cc={cc}&q={encoded}&n={limit}&p={Math.Max(1, page)}";
             using var resp = await _http.GetAsync(url, cancellationToken);
             if (!resp.IsSuccessStatusCode) return SearchResults.Empty();
 
@@ -235,6 +337,7 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
 
         var encUrl = item.TryGetProperty("encrypted_media_url", out var encEl) ? encEl.GetString() : null;
         var directUrl = DecryptMediaUrl(encUrl);
+        var language = item.TryGetProperty("language", out var lEl) ? lEl.GetString() : null;
 
         return new TantifyTrack
         {
@@ -246,6 +349,7 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
             ArtworkUrl = artworkUrl,
             SourceKind = TrackSourceKind.Online,
             MetadataPluginId = "jiosaavn",
+            Genre = string.IsNullOrWhiteSpace(language) ? null : language.Trim(),
             ExternalAudioId = directUrl
         };
     }

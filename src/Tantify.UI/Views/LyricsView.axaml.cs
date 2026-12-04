@@ -13,6 +13,11 @@ public partial class LyricsView : UserControl
     private MainViewModel? _vm;
     private Point? _topBarTouchStart;
     private DateTime _topBarTouchTime;
+    private DispatcherTimer? _scrollAnimTimer;
+    private double _scrollStartY;
+    private double _scrollTargetY;
+    private DateTime _scrollAnimStart;
+    private const double ScrollAnimDurationMs = 250.0;
 
     public LyricsView()
     {
@@ -77,12 +82,39 @@ public partial class LyricsView : UserControl
                     {
                         var pt = transform.Value.Transform(new Point(0, 0));
                         var target = scroll.Offset.Y + pt.Y - (scroll.Bounds.Height / 2.0) + (container.Bounds.Height / 2.0);
-                        scroll.Offset = new Vector(0, Math.Max(0, target));
+                        AnimateScrollTo(scroll, Math.Max(0, target));
                     }
                 }
             }
             catch { }
         });
+    }
+
+    private void AnimateScrollTo(ScrollViewer scroll, double targetY)
+    {
+        _scrollAnimTimer?.Stop();
+        _scrollStartY = scroll.Offset.Y;
+        _scrollTargetY = targetY;
+        _scrollAnimStart = DateTime.UtcNow;
+
+        if (Math.Abs(_scrollTargetY - _scrollStartY) < 1.0) return;
+
+        _scrollAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _scrollAnimTimer.Tick += (s, e) =>
+        {
+            var elapsed = (DateTime.UtcNow - _scrollAnimStart).TotalMilliseconds;
+            var progress = Math.Clamp(elapsed / ScrollAnimDurationMs, 0.0, 1.0);
+            var ease = 1.0 - Math.Pow(1.0 - progress, 3);
+            var currentY = _scrollStartY + (_scrollTargetY - _scrollStartY) * ease;
+            scroll.Offset = new Vector(scroll.Offset.X, currentY);
+
+            if (progress >= 1.0)
+            {
+                _scrollAnimTimer?.Stop();
+                _scrollAnimTimer = null;
+            }
+        };
+        _scrollAnimTimer.Start();
     }
 
     private void OnLyricLineClicked(object? sender, RoutedEventArgs e)

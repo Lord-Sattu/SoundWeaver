@@ -54,41 +54,25 @@
     </ScrollViewer>
 
     <!-- Apple-style Synced & Plain Lyrics -->
-    <ScrollViewer Grid.Row="1" Padding="18" IsVisible="{Binding ShowLyricsTab}">
+    <ScrollViewer x:Name="SmallLyricsScrollViewer" Grid.Row="1" Padding="18" IsVisible="{Binding ShowLyricsTab}" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="12">
-        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingLyrics}" Height="3" />
+        <ProgressBar IsIndeterminate="{Binding IsLoadingLyrics}" IsVisible="{Binding IsLoadingLyrics}" Height="3" />
         <TextBlock Text="{Binding LyricsStatus}"
                    IsVisible="{Binding LyricsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                    Foreground="{DynamicResource TantifyMutedTextBrush}"
                    TextWrapping="Wrap" />
 
-        <ItemsControl ItemsSource="{Binding SyncedLyrics}">
+        <ItemsControl x:Name="SmallLyricsItemsControl" ItemsSource="{Binding SyncedLyrics}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:LyricLineViewModel">
-              <Button Classes="flatBtn"
-                      Padding="8,8"
+              <Button Classes="flatBtn lyricButton"
+                      Padding="8,6"
+                      Margin="0,2"
                       Click="OnLyricLineClicked">
-                <Panel>
-                  <!-- Active Synced Lyric line -->
-                  <Border IsVisible="{Binding IsActive}"
-                          Background="{DynamicResource TantifyElevatedBrush}"
-                          CornerRadius="0"
-                          Padding="10,6">
-                    <TextBlock Text="{Binding Text}"
-                               TextWrapping="Wrap"
-                               FontSize="16"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource TantifyAccentBrush}" />
-                  </Border>
-
-                  <!-- Inactive Lyric line -->
-                  <TextBlock Text="{Binding Text}"
-                             TextWrapping="Wrap"
-                             FontSize="14"
-                             Opacity="0.65"
-                             Padding="10,6"
-                             IsVisible="{Binding !IsActive}" />
-                </Panel>
+                <TextBlock Text="{Binding Text}"
+                           TextWrapping="Wrap"
+                           Classes="smallLyricLine"
+                           Classes.active="{Binding IsActive}" />
               </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

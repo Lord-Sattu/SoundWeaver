@@ -6,10 +6,73 @@
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-  <application android:label="TantiTunes"
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+    </intent>
+  </queries>
+  <application android:label="SoundWeaver"
+               android:theme="@style/MyTheme.NoActionBar"
+               android:icon="@mipmap/icon"
+               android:roundIcon="@mipmap/icon_round"
                android:allowBackup="true"
-               android:usesCleartextTraffic="true" />
+               android:enableOnBackInvokedCallback="false"
+               android:usesCleartextTraffic="true">
+    <activity-alias
+        android:name="com.tantitunes.app.LauncherAdaptive"
+        android:enabled="true"
+        android:exported="true"
+        android:label="SoundWeaver"
+        android:icon="@mipmap/icon"
+        android:roundIcon="@mipmap/icon_round"
+        android:targetActivity="com.tantitunes.app.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias
+        android:name="com.tantitunes.app.LauncherCircle"
+        android:enabled="false"
+        android:exported="true"
+        android:label="SoundWeaver"
+        android:icon="@mipmap/icon_preset_circle"
+        android:roundIcon="@mipmap/icon_preset_circle"
+        android:targetActivity="com.tantitunes.app.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias
+        android:name="com.tantitunes.app.LauncherSquare"
+        android:enabled="false"
+        android:exported="true"
+        android:label="SoundWeaver"
+        android:icon="@mipmap/icon_preset_square"
+        android:roundIcon="@mipmap/icon_preset_square"
+        android:targetActivity="com.tantitunes.app.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias
+        android:name="com.tantitunes.app.LauncherRounded"
+        android:enabled="false"
+        android:exported="true"
+        android:label="SoundWeaver"
+        android:icon="@mipmap/icon_preset_rounded"
+        android:roundIcon="@mipmap/icon_preset_rounded"
+        android:targetActivity="com.tantitunes.app.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+  </application>
 </manifest>

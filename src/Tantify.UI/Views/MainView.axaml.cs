@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Tantify.UI.Services;
 using Tantify.UI.ViewModels;
 
 namespace Tantify.UI.Views;
@@ -10,17 +11,50 @@ namespace Tantify.UI.Views;
 public partial class MainView : UserControl
 {
     private readonly HomeView _homeView = new();
-    private readonly SearchView _searchView = new();
-    private readonly LibraryView _libraryView = new();
-    private readonly SettingsView _settingsView = new();
+    private SearchView? _searchView;
+    private LibraryView? _libraryView;
+    private SettingsView? _settingsView;
     private MainViewModel? _boundVm;
+    private TopLevel? _attachedTopLevel;
 
     public MainView()
     {
         InitializeComponent();
         SizeChanged += OnSizeChanged;
         DataContextChanged += OnDataContextChanged;
+        AttachedToVisualTree += OnAttachedToVisualTree;
+        DetachedFromVisualTree += OnDetachedFromVisualTree;
         PageHost.Content = _homeView;
+    }
+
+    private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        _attachedTopLevel = TopLevel.GetTopLevel(this);
+        if (_attachedTopLevel is not null)
+        {
+            _attachedTopLevel.BackRequested += OnBackRequested;
+        }
+    }
+
+    private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (_attachedTopLevel is not null)
+        {
+            _attachedTopLevel.BackRequested -= OnBackRequested;
+            _attachedTopLevel = null;
+        }
+    }
+
+    private void OnBackRequested(object? sender, RoutedEventArgs e)
+    {
+        // Android routes hardware/gesture Back through MainActivity's OnBackPressedDispatcher callback.
+        if (OperatingSystem.IsAndroid())
+            return;
+
+        if (Vm is not null)
+        {
+            e.Handled = Vm.TryHandleBackNavigation();
+        }
     }
 
     private MainViewModel? Vm => DataContext as MainViewModel;
@@ -41,38 +75,63 @@ public partial class MainView : UserControl
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.SelectedNavIndex) && _boundVm is not null)
+        if (_boundVm is null) return;
+
+        if (e.PropertyName == nameof(MainViewModel.SelectedNavIndex))
         {
             SyncActivePage(_boundVm.SelectedNavIndex);
         }
-        else if ((e.PropertyName is nameof(MainViewModel.IsNowPlayingOpen) or nameof(MainViewModel.IsLyricsViewOpen)) && _boundVm is not null)
+        else if (e.PropertyName == nameof(MainViewModel.IsLyricsViewOpen))
         {
             UpdateModalBlur();
+            if (_boundVm.IsLyricsViewOpen)
+                UiAnimations.SlideFadeIn(LyricsOverlayHost, offsetX: 0, offsetY: 20, durationMs: 200, startOpacity: 0.85);
+        }
+        else if (e.PropertyName == nameof(MainViewModel.IsNowPlayingOpen))
+        {
+            UpdateModalBlur();
+        }
+        else if (e.PropertyName == nameof(MainViewModel.IsPlaylistPickerOpen) && _boundVm.IsPlaylistPickerOpen)
+        {
+            UiAnimations.FadeIn(PlaylistPickerBackdrop, 160);
+            UiAnimations.ScaleFadeIn(PlaylistPickerCard, startScale: 0.94, durationMs: 190);
+        }
+        else if (e.PropertyName == nameof(MainViewModel.IsFolderPickerOpen) && _boundVm.IsFolderPickerOpen)
+        {
+            UiAnimations.FadeIn(FolderPickerBackdrop, 160);
+            UiAnimations.ScaleFadeIn(FolderPickerCard, startScale: 0.94, durationMs: 190);
+        }
+        else if (e.PropertyName == nameof(MainViewModel.HasCurrentTrack) && _boundVm.HasCurrentTrack)
+        {
+            UiAnimations.SlideFadeIn(MobileMiniPlayerBar, offsetX: 0, offsetY: 16, durationMs: 200, startOpacity: 0.85);
+        }
+        else if (e.PropertyName == nameof(MainViewModel.IsSidePanelOpen) && _boundVm.IsSidePanelOpen)
+        {
+            UiAnimations.SlideFadeIn(DesktopSideDrawer, offsetX: 20, offsetY: 0, durationMs: 190, startOpacity: 0.85);
         }
     }
 
     private void UpdateModalBlur()
     {
         if (MainAppGrid is null) return;
-        var isModalActive = (_boundVm?.IsNowPlayingOpen ?? false) || (_boundVm?.IsLyricsViewOpen ?? false);
-        MainAppGrid.Effect = isModalActive ? new Avalonia.Media.BlurEffect { Radius = 28 } : null;
+        MainAppGrid.Effect = null;
     }
 
     private void SyncActivePage(int index)
     {
         PageHost.Content = index switch
         {
-            1 => _searchView,
-            2 => _libraryView,
-            3 => _settingsView,
+            1 => _searchView ??= new SearchView(),
+            2 => _libraryView ??= new LibraryView(),
+            3 => new ScrollViewer { Padding = new Thickness(16, 14, 16, 36), Content = (_settingsView ??= new SettingsView()) },
             _ => _homeView
         };
     }
 
     private void OnSizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        if (Vm is not null)
-            Vm.IsCompactLayout = e.NewSize.Width < 820;
+        if (Vm is not null && e.NewSize.Width > 0)
+            Vm.IsCompactLayout = OperatingSystem.IsAndroid() || e.NewSize.Width < 820;
     }
 
     private void OnDesktopSeekPressed(object? sender, PointerPressedEventArgs e)
@@ -261,4 +320,28 @@ public partial class MainView : UserControl
         if (sender is Control { DataContext: PlaylistViewModel pl })
             _ = Vm?.AddPickerTrackToPlaylistCommand.ExecuteAsync(pl);
     }
+
+    private void OnQuickFolderAddClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: FolderEntryOption entry })
+            _ = Vm?.SelectFolderEntryCommand.ExecuteAsync(entry);
+    }
+
+    private void OnOpenFolderEntryClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: FolderEntryOption entry })
+            Vm?.NavigateFolderPickerCommand.Execute(entry);
+    }
+
+    private void OnAddFolderEntryClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: FolderEntryOption entry })
+            _ = Vm?.SelectFolderEntryCommand.ExecuteAsync(entry);
+    }
+
+    private void OnBottomTabHomeClicked(object? sender, RoutedEventArgs e) => Vm?.SelectHomeTabCommand.Execute(0);
+    private void OnBottomTabPlaylistsClicked(object? sender, RoutedEventArgs e) => Vm?.SelectHomeTabCommand.Execute(1);
+    private void OnBottomTabDownloadedClicked(object? sender, RoutedEventArgs e) => Vm?.SelectHomeTabCommand.Execute(2);
+    private void OnBottomTabLocalClicked(object? sender, RoutedEventArgs e) => Vm?.SelectHomeTabCommand.Execute(3);
+    private void OnBottomTabSettingsClicked(object? sender, RoutedEventArgs e) => Vm?.SelectHomeTabCommand.Execute(4);
 }

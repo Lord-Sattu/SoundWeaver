@@ -21,20 +21,30 @@ public sealed class AppDatabase
         if (string.IsNullOrWhiteSpace(path))
         {
             var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var dir = Path.Combine(appData, "TantiTunes");
+            var dir = Path.Combine(appData, "SoundWeaver");
             Directory.CreateDirectory(dir);
-            path = Path.Combine(dir, "tantitunes.db");
+            path = Path.Combine(dir, "soundweaver.db");
 
-            // Smooth migration from legacy Tantify database if present
-            var legacyDir = Path.Combine(appData, "Tantify");
-            var legacyDb = Path.Combine(legacyDir, "tantify.db");
-            if (File.Exists(legacyDb) && !File.Exists(path))
+            // Smooth migration from legacy TantiTunes / Tantify database if present
+            if (!File.Exists(path))
             {
-                try
+                string[] legacyPaths =
+                [
+                    Path.Combine(appData, "TantiTunes", "tantitunes.db"),
+                    Path.Combine(appData, "Tantify", "tantify.db")
+                ];
+                foreach (var legacyDb in legacyPaths)
                 {
-                    File.Copy(legacyDb, path);
+                    if (File.Exists(legacyDb))
+                    {
+                        try
+                        {
+                            File.Copy(legacyDb, path);
+                            break;
+                        }
+                        catch { }
+                    }
                 }
-                catch { }
             }
         }
         else
@@ -304,7 +314,8 @@ public sealed class AppDatabase
     public async Task<IReadOnlyList<TantifyTrack>> GetDownloadedTracksAsync(CancellationToken ct = default)
     {
         var tracks = await ReadTrackTableAsync("SELECT payload FROM downloaded_tracks ORDER BY downloaded_at DESC", ct);
-        return tracks.Where(t => !string.IsNullOrWhiteSpace(t.LocalPath) && File.Exists(t.LocalPath))
+        return tracks.Where(t => !string.IsNullOrWhiteSpace(t.LocalPath) &&
+                (t.LocalPath.StartsWith("content://", StringComparison.OrdinalIgnoreCase) || File.Exists(t.LocalPath)))
             .Select(t => t with { SourceKind = TrackSourceKind.Downloaded })
             .ToList();
     }

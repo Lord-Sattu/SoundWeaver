@@ -3,37 +3,62 @@
               xmlns:vm="using:Tantify.UI.ViewModels"
               xmlns:ctrl="using:Tantify.UI.Controls"
               xmlns:svc="using:Tantify.UI.Services"
+              xmlns:views="using:Tantify.UI.Views"
               xmlns:models="using:Tantify.Core.Models"
               x:Class="Tantify.UI.Views.HomeView"
-              x:DataType="vm:MainViewModel">
-  <ScrollViewer Padding="28,20,28,40">
-    <StackPanel Spacing="24">
-      <!-- Spotify Greeting Banner (THE ONLY ACCENT TINTED COMPONENT) -->
-      <Border Classes="card"
-              CornerRadius="10"
-              Padding="24,20"
-              Background="{Binding HeroBackgroundBrush}">
-        <StackPanel Spacing="6">
-          <TextBlock Text="{Binding GreetingText}"
-                     FontSize="28"
-                     FontWeight="Black" />
-          <TextBlock Text="Stream online mixes, explore your local music, or download songs for offline playback."
-                     TextWrapping="Wrap"
-                     Foreground="{DynamicResource TantifyMutedTextBrush}"
-                     FontSize="13.5" />
+              x:DataType="vm:MainViewModel"
+              SizeChanged="OnHomeViewSizeChanged">
+  <ScrollViewer x:Name="HomeScrollViewer" Padding="16,12,16,32">
+    <Panel>
+      <!-- Pull-to-Refresh / Rescan Floating Feedback Indicator (scales & rotates smoothly on pull) -->
+      <Border x:Name="PullRefreshBanner"
+              IsVisible="False"
+              Opacity="0"
+              CornerRadius="16"
+              Padding="14,9"
+              Background="{DynamicResource TantifyElevatedBrush}"
+              BorderBrush="{DynamicResource TantifyBorderBrush}"
+              BorderThickness="1"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Top"
+              Margin="0,4,0,0"
+              ZIndex="20">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <PathIcon x:Name="PullRefreshIcon"
+                    Data="{StaticResource IconRefresh}"
+                    Width="15"
+                    Height="15"
+                    Foreground="{DynamicResource TantifyAccentBrush}" />
+          <TextBlock x:Name="PullRefreshText"
+                     Text="Pull down to refresh"
+                     FontSize="12.5"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource TantifyTextBrush}"
+                     VerticalAlignment="Center" />
         </StackPanel>
       </Border>
 
-      <!-- Home Search Bar & In-Place Gaussian Blurred Result Dialogue Box -->
-      <StackPanel Spacing="10">
+      <StackPanel x:Name="PullContentHost" Spacing="14">
+
+      <!-- 1. Top Search Bar & Refresh Feed Button Row -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalAlignment="Center" IsVisible="{Binding !IsSettingsTab}">
         <!-- Search Input Bar -->
-        <Border Classes="card" CornerRadius="20" Padding="14,6" Background="{DynamicResource TantifyElevatedBrush}" HorizontalAlignment="Stretch">
-          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
-            <PathIcon Grid.Column="0" Data="{StaticResource IconSearch}" Width="16" Height="16" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+        <Border Grid.Column="0" Classes="card" CornerRadius="20" Padding="12,4" Background="{DynamicResource TantifyElevatedBrush}" HorizontalAlignment="Stretch">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+            <!-- Search Icon / Click to Search -->
+            <Button Grid.Column="0"
+                    Classes="flatBtn"
+                    Width="28"
+                    Height="28"
+                    Padding="0"
+                    Command="{Binding SearchFromHomeCommand}"
+                    ToolTip.Tip="Search">
+              <PathIcon Data="{StaticResource IconSearch}" Width="15" Height="15" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+            </Button>
             <TextBox Grid.Column="1"
                      BorderThickness="0"
                      Background="Transparent"
-                     PlaceholderText="Search songs, artists, albums, or paste a link..."
+                     PlaceholderText="Search songs, artists, albums..."
                      Text="{Binding HomeSearchInput, Mode=TwoWay}"
                      FontSize="13.5"
                      KeyDown="OnHomeSearchKeyDown" />
@@ -45,24 +70,75 @@
                     IsVisible="{Binding HomeSearchInput, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                     Command="{Binding ClearHomeSearchCommand}"
                     ToolTip.Tip="Clear search">
-              <PathIcon Data="{StaticResource IconWinClose}" Width="10" Height="10" Foreground="{DynamicResource TantifyMutedTextBrush}" />
-            </Button>
-            <Button Grid.Column="3" Classes="accent" CornerRadius="16" Padding="16,6" Command="{Binding SearchFromHomeCommand}">
-              <TextBlock Text="Search" FontSize="12.5" FontWeight="SemiBold" />
+              <PathIcon Data="{StaticResource IconWinClose}" Width="11" Height="11" Foreground="{DynamicResource TantifyMutedTextBrush}" />
             </Button>
           </Grid>
         </Border>
 
+        <!-- Refresh Feed Button -->
+        <Button Grid.Column="1"
+                Classes="settingsBtn"
+                Width="38"
+                Height="38"
+                CornerRadius="19"
+                Background="{DynamicResource TantifyElevatedBrush}"
+                Command="{Binding RefreshHomeCatalogCommand}"
+                ToolTip.Tip="Refresh Feed">
+          <PathIcon Data="{StaticResource IconRefresh}" Width="16" Height="16" Foreground="{DynamicResource TantifyTextBrush}" />
+        </Button>
+      </Grid>
+
+      <!-- 2. Tabs of Options Directly Below Search Bar (Desktop Only — Mobile uses Bottom Tab Bar) -->
+      <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollBarVisibility="Disabled"
+                    IsVisible="{Binding !IsCompactLayout}">
+        <StackPanel Orientation="Horizontal" Spacing="18" Margin="2,2,2,4">
+          <Button Classes="underlineTab" Classes.active="{Binding IsHomeTab}" Click="OnTabHomeClicked">
+            <StackPanel Orientation="Vertical" Spacing="5" HorizontalAlignment="Center">
+              <TextBlock Classes="tabText" Text="Home" />
+              <Border Classes="tabIndicator" />
+            </StackPanel>
+          </Button>
+          <Button Classes="underlineTab" Classes.active="{Binding IsPlaylistsTab}" Click="OnTabPlaylistsClicked">
+            <StackPanel Orientation="Vertical" Spacing="5" HorizontalAlignment="Center">
+              <TextBlock Classes="tabText" Text="Playlists" />
+              <Border Classes="tabIndicator" />
+            </StackPanel>
+          </Button>
+          <Button Classes="underlineTab" Classes.active="{Binding IsDownloadedTab}" Click="OnTabDownloadedClicked">
+            <StackPanel Orientation="Vertical" Spacing="5" HorizontalAlignment="Center">
+              <TextBlock Classes="tabText" Text="Downloads" />
+              <Border Classes="tabIndicator" />
+            </StackPanel>
+          </Button>
+          <Button Classes="underlineTab" Classes.active="{Binding IsLocalFilesTab}" Click="OnTabLocalFilesClicked">
+            <StackPanel Orientation="Vertical" Spacing="5" HorizontalAlignment="Center">
+              <TextBlock Classes="tabText" Text="Local" />
+              <Border Classes="tabIndicator" />
+            </StackPanel>
+          </Button>
+          <Button Classes="underlineTab" Classes.active="{Binding IsSettingsTab}" Click="OnTabSettingsClicked">
+            <StackPanel Orientation="Vertical" Spacing="5" HorizontalAlignment="Center">
+              <TextBlock Classes="tabText" Text="Settings" />
+              <Border Classes="tabIndicator" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- 3. In-Place Search Results Dialogue -->
+
         <!-- Search Result Dialogue Box (Directly below search bar with Gaussian Blurred Background) -->
-        <Border IsVisible="{Binding IsHomeSearchOpen}"
+        <Border x:Name="HomeSearchDialog"
+                IsVisible="{Binding IsHomeSearchOpen}"
                 CornerRadius="16"
                 ClipToBounds="True"
                 BoxShadow="0 18 50 0 #60000000, 0 4 16 0 #30000000"
                 BorderBrush="{DynamicResource TantifyGlassBorderBrush}"
                 BorderThickness="1">
           <Panel>
-            <!-- 1. Native Acrylic Gaussian Blur Material -->
-            <ExperimentalAcrylicBorder CornerRadius="16" IsHitTestVisible="False">
+            <!-- 1. Native Acrylic Gaussian Blur Material (Desktop Only) -->
+            <ExperimentalAcrylicBorder CornerRadius="16" IsHitTestVisible="False" IsVisible="{Binding IsDesktop}">
               <ExperimentalAcrylicBorder.Material>
                 <ExperimentalAcrylicMaterial
                     TintColor="{DynamicResource TantifyGlassTintColor}"
@@ -78,33 +154,33 @@
                     IsHitTestVisible="False" />
 
             <!-- 3. Dialogue Box Contents -->
-            <Grid RowDefinitions="Auto,Auto,*" Margin="18,16">
+            <Grid RowDefinitions="Auto,Auto,*" Margin="10,12">
               <!-- Dialogue Header -->
-              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                  <TextBlock Text="Search Results" FontSize="16" FontWeight="Bold" />
-                  <Border Background="{DynamicResource TantifyElevatedBrush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center"
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <TextBlock Text="Search Results" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
+                  <Border Background="{DynamicResource TantifyElevatedBrush}" CornerRadius="10" Padding="6,2" VerticalAlignment="Center"
                           IsVisible="{Binding HasHomeSearchResults}">
-                    <TextBlock Text="{Binding HomeSearchResultsCountDisplay}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                    <TextBlock Text="{Binding HomeSearchResultsCountDisplay}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                   </Border>
                   <TextBlock Text="{Binding HomeSearchInput, StringFormat='for &quot;{0}&quot;'}"
-                             FontSize="13.5"
+                             FontSize="12"
                              Foreground="{DynamicResource TantifyMutedTextBrush}"
                              VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis"
-                             MaxWidth="350" />
+                             MaxWidth="180" />
                 </StackPanel>
 
-                <Button Grid.Column="1" Classes="iconBtn" Width="30" Height="30"
+                <Button Grid.Column="1" Classes="iconBtn" Width="28" Height="28"
                         Command="{Binding CloseHomeSearchCommand}"
                         ToolTip.Tip="Close search results (Esc)">
-                  <PathIcon Data="{StaticResource IconWinClose}" Width="11" Height="11" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                  <PathIcon Data="{StaticResource IconWinClose}" Width="10" Height="10" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                 </Button>
               </Grid>
 
               <!-- Loading Progress Bar -->
               <ProgressBar Grid.Row="1"
-                           IsIndeterminate="True"
+                           IsIndeterminate="{Binding IsHomeSearching}"
                            Height="2"
                            Margin="0,0,0,12"
                            Foreground="{DynamicResource TantifyAccentBrush}"
@@ -146,97 +222,61 @@
             </Grid>
           </Panel>
         </Border>
-      </StackPanel>
 
-      <!-- Quick Picks 3-Column Tile Grid (Symmetric 3 Columns) -->
-      <StackPanel Spacing="12" IsVisible="{Binding HasQuickPicks}">
-        <TextBlock Text="Quick Picks" FontSize="19" FontWeight="Bold" />
-        <ItemsControl ItemsSource="{Binding QuickPickTracks}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <UniformGrid Columns="3" ColumnSpacing="12" RowSpacing="12" HorizontalAlignment="Stretch" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:TrackItemViewModel">
-              <Border Classes="quickTile" Height="60" CornerRadius="8" HorizontalAlignment="Stretch" ClipToBounds="True">
-                <Grid ColumnDefinitions="60,*,Auto,Auto" HorizontalAlignment="Stretch">
-                  <!-- Artwork + Play Click -->
-                  <Button Classes="flatBtn" Grid.Column="0" Click="OnCardPlayClicked" Padding="0">
-                    <Border Width="60" Height="60" CornerRadius="8,0,0,8" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
-                      <Panel>
-                        <PathIcon Data="{StaticResource IconMusicNote}" Width="18" Height="18" Foreground="{DynamicResource TantifyMutedTextBrush}" />
-                        <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding Track}" />
-                      </Panel>
-                    </Border>
-                  </Button>
+      <!-- 4. Tab Content Area -->
+      <Panel>
+        <!-- ====================================================================== -->
+        <!-- TAB 0: HOME CONTENT                                                    -->
+        <!-- ====================================================================== -->
+        <StackPanel x:Name="TabHomePane" Spacing="24" IsVisible="{Binding IsHomeTab}">
+          <!-- Quick Picks Responsive Tile Grid (2 columns on mobile, 4 on desktop) -->
+          <StackPanel Spacing="10" IsVisible="{Binding HasQuickPicks}">
+            <TextBlock Text="Quick Picks" FontSize="16" FontWeight="Bold" />
+            <ItemsControl ItemsSource="{Binding QuickPickTracks}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid x:Name="QuickPicksGrid" Columns="2" ColumnSpacing="8" RowSpacing="8" HorizontalAlignment="Stretch" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:TrackItemViewModel">
+                  <Border Classes="quickTile" Height="50" CornerRadius="8" HorizontalAlignment="Stretch" ClipToBounds="True">
+                    <Grid ColumnDefinitions="50,*,Auto" HorizontalAlignment="Stretch">
+                      <!-- Artwork + Play Click -->
+                      <Button Classes="flatBtn" Grid.Column="0" Click="OnCardPlayClicked" Padding="0">
+                        <Border Width="50" Height="50" CornerRadius="8,0,0,8" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
+                          <Panel>
+                            <PathIcon Data="{StaticResource IconMusicNote}" Width="15" Height="15" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                            <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding Track}" />
+                          </Panel>
+                        </Border>
+                      </Button>
 
-                  <!-- Title + Artist Click -->
-                  <Button Classes="flatBtn" Grid.Column="1" Click="OnCardPlayClicked" Padding="0" HorizontalContentAlignment="Stretch">
-                    <StackPanel VerticalAlignment="Center" Margin="10,0,6,0" Spacing="2">
-                      <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="13" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                      <TextBlock Text="{Binding ArtistDisplay}" FontSize="11" Foreground="{DynamicResource TantifyMutedTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                    </StackPanel>
-                  </Button>
+                      <!-- Title + Artist Click -->
+                      <Button Classes="flatBtn" Grid.Column="1" Click="OnCardPlayClicked" Padding="0" HorizontalContentAlignment="Stretch">
+                        <StackPanel VerticalAlignment="Center" Margin="6,0,4,0" Spacing="1">
+                          <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                          <TextBlock Text="{Binding ArtistDisplay}" FontSize="10" Foreground="{DynamicResource TantifyMutedTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        </StackPanel>
+                      </Button>
 
-                  <!-- Play button -->
-                  <Button Classes="flatBtn" Grid.Column="2" Click="OnCardPlayClicked" Padding="2" VerticalAlignment="Center">
-                    <Border Width="30"
-                            Height="30"
-                            CornerRadius="15"
-                            Background="{DynamicResource TantifyAccentBrush}">
-                      <PathIcon Data="{StaticResource IconPlay}" Width="13" Height="13" Margin="2,0,0,0" Foreground="{DynamicResource TantifyAccentOnBrush}" />
-                    </Border>
-                  </Button>
-
-                  <!-- Three Dot Menu Button -->
-                  <Button Grid.Column="3"
-                          Classes="iconBtn"
-                          Width="30"
-                          Height="30"
-                          Margin="2,0,6,0"
-                          VerticalAlignment="Center"
-                          ToolTip.Tip="More actions">
-                    <PathIcon Data="{StaticResource IconMore}" Width="15" Height="15" Foreground="{DynamicResource TantifyMutedTextBrush}" />
-                    <Button.Flyout>
-                      <MenuFlyout Placement="BottomEdgeAlignedRight">
-                        <MenuItem Header="Play Next" Click="OnPlayNextClicked">
-                          <MenuItem.Icon>
-                            <PathIcon Data="{StaticResource IconNext}" Width="14" Height="14" />
-                          </MenuItem.Icon>
-                        </MenuItem>
-                        <MenuItem Header="Add to Queue" Click="OnAddQueueClicked">
-                          <MenuItem.Icon>
-                            <PathIcon Data="{StaticResource IconQueue}" Width="14" Height="14" />
-                          </MenuItem.Icon>
-                        </MenuItem>
-                        <MenuItem Header="Download Offline" Click="OnDownloadClicked">
-                          <MenuItem.Icon>
-                            <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14" />
-                          </MenuItem.Icon>
-                        </MenuItem>
-                        <MenuItem Header="Favorite" Click="OnLikeClicked">
-                          <MenuItem.Icon>
-                            <PathIcon Data="{StaticResource IconHeartFilled}" Width="14" Height="14" Foreground="{DynamicResource TantifyAccentBrush}" />
-                          </MenuItem.Icon>
-                        </MenuItem>
-                        <MenuItem Header="Add to Playlist" Click="OnAddPlaylistClicked">
-                          <MenuItem.Icon>
-                            <PathIcon Data="{StaticResource IconLibrary}" Width="14" Height="14" />
-                          </MenuItem.Icon>
-                        </MenuItem>
-                      </MenuFlyout>
-                    </Button.Flyout>
-                  </Button>
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
+                      <!-- Action Button: Play -->
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="0,0,6,0">
+                        <Button Classes="flatBtn" Click="OnCardPlayClicked" Padding="2" VerticalAlignment="Center">
+                          <Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource TantifyAccentBrush}">
+                            <PathIcon Data="{StaticResource IconPlay}" Width="10" Height="10" Margin="2,0,0,0" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+                          </Border>
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
 
       <!-- Loading / Offline Notice -->
-      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingCatalog}" Height="3" />
+      <ProgressBar IsIndeterminate="{Binding IsLoadingCatalog}" IsVisible="{Binding IsLoadingCatalog}" Height="3" />
 
       <Border Classes="card"
               Padding="16"
@@ -249,92 +289,64 @@
       </Border>
 
       <!-- Recently Played Carousel (Sharp Corners, Clean Solid) -->
-      <StackPanel Spacing="12" IsVisible="{Binding HasPlayHistory}">
-        <TextBlock Text="Recently Played" FontSize="20" FontWeight="Bold" />
+      <StackPanel Spacing="10" IsVisible="{Binding HasPlayHistory}">
+        <TextBlock Text="Recently Played" FontSize="16" FontWeight="Bold" />
         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="0,0,0,6">
           <ItemsControl ItemsSource="{Binding PlayHistory}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
-                <StackPanel Orientation="Horizontal" Spacing="14" />
+                <StackPanel Orientation="Horizontal" Spacing="12" />
               </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:TrackItemViewModel">
-                <Border Classes="spotCard" Width="172" Padding="12" CornerRadius="8">
-                  <StackPanel Spacing="10">
-                    <Border Width="148" Height="148" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
+                <Border Classes="spotCard" Width="140" Padding="8" CornerRadius="8">
+                  <StackPanel Spacing="6">
+                    <Border Width="124" Height="124" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
                       <Panel>
                         <!-- Click Artwork to Play -->
                         <Button Classes="flatBtn" Padding="0" Click="OnCardPlayClicked">
-                          <Panel Width="148" Height="148">
-                            <PathIcon Data="{StaticResource IconMusicNote}" Width="38" Height="38" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                          <Panel Width="124" Height="124">
+                            <PathIcon Data="{StaticResource IconMusicNote}" Width="28" Height="28" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                             <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding Track}" />
                           </Panel>
                         </Button>
 
-                        <!-- Three Dot Options Button (Top-Right) -->
+                        <!-- Three Dot Options Button (Top-Right, Lazy MenuFlyout) -->
                         <Button Classes="iconBtn"
-                                Width="30"
-                                Height="30"
-                                Margin="6"
+                                Width="24"
+                                Height="24"
+                                Margin="4"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Top"
                                 Background="#B3000000"
-                                CornerRadius="15"
+                                CornerRadius="12"
+                                Click="OnCardMenuClicked"
                                 ToolTip.Tip="More actions">
-                          <PathIcon Data="{StaticResource IconMore}" Width="14" Height="14" Foreground="#FFFFFF" />
-                          <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedRight">
-                              <MenuItem Header="Play Next" Click="OnPlayNextClicked">
-                                <MenuItem.Icon>
-                                  <PathIcon Data="{StaticResource IconNext}" Width="14" Height="14" />
-                                </MenuItem.Icon>
-                              </MenuItem>
-                              <MenuItem Header="Add to Queue" Click="OnAddQueueClicked">
-                                <MenuItem.Icon>
-                                  <PathIcon Data="{StaticResource IconQueue}" Width="14" Height="14" />
-                                </MenuItem.Icon>
-                              </MenuItem>
-                              <MenuItem Header="Download Offline" Click="OnDownloadClicked">
-                                <MenuItem.Icon>
-                                  <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14" />
-                                </MenuItem.Icon>
-                              </MenuItem>
-                              <MenuItem Header="Favorite" Click="OnLikeClicked">
-                                <MenuItem.Icon>
-                                  <PathIcon Data="{StaticResource IconHeartFilled}" Width="14" Height="14" Foreground="{DynamicResource TantifyAccentBrush}" />
-                                </MenuItem.Icon>
-                              </MenuItem>
-                              <MenuItem Header="Add to Playlist" Click="OnAddPlaylistClicked">
-                                <MenuItem.Icon>
-                                  <PathIcon Data="{StaticResource IconLibrary}" Width="14" Height="14" />
-                                </MenuItem.Icon>
-                              </MenuItem>
-                            </MenuFlyout>
-                          </Button.Flyout>
+                          <PathIcon Data="{StaticResource IconMore}" Width="11" Height="11" Foreground="#FFFFFF" />
                         </Button>
 
                         <!-- Play Button (Bottom-Right) -->
                         <Button Classes="accent circlePlay"
-                                Width="38"
-                                Height="38"
-                                CornerRadius="19"
+                                Width="28"
+                                Height="28"
+                                CornerRadius="14"
                                 Padding="0"
-                                Margin="8"
+                                Margin="5"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Bottom"
                                 Click="OnCardPlayClicked"
                                 ToolTip.Tip="Play">
-                          <PathIcon Data="{StaticResource IconPlay}" Width="15" Height="15" Margin="2,0,0,0" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+                          <PathIcon Data="{StaticResource IconPlay}" Width="11" Height="11" Margin="2,0,0,0" Foreground="{DynamicResource TantifyAccentOnBrush}" />
                         </Button>
                       </Panel>
                     </Border>
 
                     <!-- Title & Artist -->
                     <Button Classes="flatBtn" Padding="0" Click="OnCardPlayClicked" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="13.5" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                        <TextBlock Text="{Binding ArtistDisplay}" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                      <StackPanel Spacing="1">
+                        <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        <TextBlock Text="{Binding ArtistDisplay}" FontSize="10.5" Foreground="{DynamicResource TantifyMutedTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
                       </StackPanel>
                     </Button>
                   </StackPanel>
@@ -349,19 +361,31 @@
       <ItemsControl ItemsSource="{Binding CatalogSections}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:CatalogSectionViewModel">
-            <StackPanel Spacing="12" Margin="0,0,0,22">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Grid.Column="0" Spacing="2">
-                  <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="Bold" />
+            <StackPanel Spacing="10" Margin="0,0,0,20">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
+                <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                  <TextBlock Text="{Binding Title}"
+                             FontSize="15"
+                             FontWeight="Bold"
+                             TextWrapping="Wrap"
+                             MaxLines="2" />
                   <TextBlock Text="{Binding Subtitle}"
-                             FontSize="12.5"
+                             FontSize="11"
                              Foreground="{DynamicResource TantifyMutedTextBrush}"
+                             TextWrapping="Wrap"
+                             MaxLines="2"
                              IsVisible="{Binding Subtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 </StackPanel>
-                <Button Grid.Column="1" Classes="accent" Click="OnPlaySectionClicked">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" Foreground="{DynamicResource TantifyAccentOnBrush}" />
-                    <TextBlock Text="Play All" />
+                <Button Grid.Column="1"
+                        Classes="accent small"
+                        Padding="8,3"
+                        MinHeight="24"
+                        CornerRadius="12"
+                        Click="OnPlaySectionClicked"
+                        VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconPlay}" Width="9" Height="9" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+                    <TextBlock Text="Play All" FontSize="10.5" FontWeight="SemiBold" />
                   </StackPanel>
                 </Button>
               </Grid>
@@ -370,86 +394,58 @@
                 <ItemsControl ItemsSource="{Binding Tracks}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                      <StackPanel Orientation="Horizontal" Spacing="14" />
+                      <StackPanel Orientation="Horizontal" Spacing="12" />
                     </ItemsPanelTemplate>
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:TrackItemViewModel">
-                      <Border Classes="spotCard" Width="172" Padding="12" CornerRadius="8">
-                        <StackPanel Spacing="10">
-                          <Border Width="148" Height="148" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
+                      <Border Classes="spotCard" Width="140" Padding="8" CornerRadius="8">
+                        <StackPanel Spacing="6">
+                          <Border Width="124" Height="124" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
                             <Panel>
                               <!-- Click Artwork to Play -->
                               <Button Classes="flatBtn" Padding="0" Click="OnCardPlayClicked">
-                                <Panel Width="148" Height="148">
-                                  <PathIcon Data="{StaticResource IconMusicNote}" Width="38" Height="38" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                                <Panel Width="124" Height="124">
+                                  <PathIcon Data="{StaticResource IconMusicNote}" Width="28" Height="28" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                                   <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding Track}" />
                                 </Panel>
                               </Button>
 
-                              <!-- Three Dot Options Button (Top-Right) -->
+                              <!-- Three Dot Options Button (Top-Right, Lazy MenuFlyout) -->
                               <Button Classes="iconBtn"
-                                      Width="30"
-                                      Height="30"
-                                      Margin="6"
+                                      Width="24"
+                                      Height="24"
+                                      Margin="4"
                                       HorizontalAlignment="Right"
                                       VerticalAlignment="Top"
                                       Background="#B3000000"
-                                      CornerRadius="15"
+                                      CornerRadius="12"
+                                      Click="OnCardMenuClicked"
                                       ToolTip.Tip="More actions">
-                                <PathIcon Data="{StaticResource IconMore}" Width="14" Height="14" Foreground="#FFFFFF" />
-                                <Button.Flyout>
-                                  <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                    <MenuItem Header="Play Next" Click="OnPlayNextClicked">
-                                      <MenuItem.Icon>
-                                        <PathIcon Data="{StaticResource IconNext}" Width="14" Height="14" />
-                                      </MenuItem.Icon>
-                                    </MenuItem>
-                                    <MenuItem Header="Add to Queue" Click="OnAddQueueClicked">
-                                      <MenuItem.Icon>
-                                        <PathIcon Data="{StaticResource IconQueue}" Width="14" Height="14" />
-                                      </MenuItem.Icon>
-                                    </MenuItem>
-                                    <MenuItem Header="Download Offline" Click="OnDownloadClicked">
-                                      <MenuItem.Icon>
-                                        <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14" />
-                                      </MenuItem.Icon>
-                                    </MenuItem>
-                                    <MenuItem Header="Favorite" Click="OnLikeClicked">
-                                      <MenuItem.Icon>
-                                        <PathIcon Data="{StaticResource IconHeartFilled}" Width="14" Height="14" Foreground="{DynamicResource TantifyAccentBrush}" />
-                                      </MenuItem.Icon>
-                                    </MenuItem>
-                                    <MenuItem Header="Add to Playlist" Click="OnAddPlaylistClicked">
-                                      <MenuItem.Icon>
-                                        <PathIcon Data="{StaticResource IconLibrary}" Width="14" Height="14" />
-                                      </MenuItem.Icon>
-                                    </MenuItem>
-                                  </MenuFlyout>
-                                </Button.Flyout>
+                                <PathIcon Data="{StaticResource IconMore}" Width="11" Height="11" Foreground="#FFFFFF" />
                               </Button>
 
                               <!-- Play Button (Bottom-Right) -->
                               <Button Classes="accent circlePlay"
-                                      Width="38"
-                                      Height="38"
-                                      CornerRadius="19"
+                                      Width="28"
+                                      Height="28"
+                                      CornerRadius="14"
                                       Padding="0"
-                                      Margin="8"
+                                      Margin="5"
                                       HorizontalAlignment="Right"
                                       VerticalAlignment="Bottom"
                                       Click="OnCardPlayClicked"
                                       ToolTip.Tip="Play">
-                                <PathIcon Data="{StaticResource IconPlay}" Width="15" Height="15" Margin="2,0,0,0" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+                                <PathIcon Data="{StaticResource IconPlay}" Width="11" Height="11" Margin="2,0,0,0" Foreground="{DynamicResource TantifyAccentOnBrush}" />
                               </Button>
                             </Panel>
                           </Border>
 
                           <!-- Title & Artist -->
                           <Button Classes="flatBtn" Padding="0" Click="OnCardPlayClicked" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                            <StackPanel Spacing="2">
-                              <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="13.5" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                              <TextBlock Text="{Binding ArtistDisplay}" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                            <StackPanel Spacing="1">
+                              <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="12" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                              <TextBlock Text="{Binding ArtistDisplay}" FontSize="10.5" Foreground="{DynamicResource TantifyMutedTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
                             </StackPanel>
                           </Button>
                         </StackPanel>
@@ -474,6 +470,182 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </StackPanel>
+
+      <!-- Lower Screen Attribution -->
+      <StackPanel Margin="0,28,0,16" HorizontalAlignment="Center" Spacing="4">
+        <TextBlock Text="By Lord Sattu" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TantifyMutedTextBrush}" HorizontalAlignment="Center" />
+      </StackPanel>
     </StackPanel>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 1: PLAYLISTS CONTENT                                               -->
+    <!-- ====================================================================== -->
+    <StackPanel x:Name="TabPlaylistsPane" Spacing="16" IsVisible="{Binding IsPlaylistsTab}">
+      <!-- Playlist List -->
+      <StackPanel x:Name="PlaylistGridPane" Spacing="14" IsVisible="{Binding SelectedPlaylist, Converter={x:Static ObjectConverters.IsNull}}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBox Grid.Column="0"
+                   Text="{Binding NewPlaylistName}"
+                   PlaceholderText="Create new playlist..."
+                   CornerRadius="0"
+                   Padding="12,10" />
+          <Button Grid.Column="1"
+                  Classes="accent"
+                  Command="{Binding CreatePlaylistCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+              <TextBlock Text="Create" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <ItemsControl ItemsSource="{Binding Playlists}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PlaylistViewModel">
+              <Border Classes="card" Padding="14" Margin="0,0,0,10">
+                <Grid ColumnDefinitions="*,Auto,38" ColumnSpacing="8">
+                  <Button Grid.Column="0"
+                          Classes="flatBtn"
+                          Click="OnOpenPlaylistClicked">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="16" />
+                      <TextBlock Text="{Binding TrackCountText}" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                    </StackPanel>
+                  </Button>
+                  <Button Grid.Column="1" Classes="pill" Click="OnPlayPlaylistClicked">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" />
+                      <TextBlock Text="Play" />
+                    </StackPanel>
+                  </Button>
+                  <Button Grid.Column="2" Classes="iconBtn" IsVisible="{Binding CanDelete}" Click="OnDeletePlaylistClicked" ToolTip.Tip="Delete playlist">
+                    <PathIcon Data="{StaticResource IconTrash}" Width="17" Height="17" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                  </Button>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <!-- Selected Playlist Detail -->
+      <StackPanel x:Name="PlaylistDetailPane"
+                  Spacing="12"
+                  DataContext="{Binding SelectedPlaylist}"
+                  IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+          <Button Grid.Column="0" Classes="pill" Click="OnBackFromPlaylistClicked">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource IconBack}" Width="14" Height="14" />
+              <TextBlock Text="Back" />
+            </StackPanel>
+          </Button>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Name}" FontSize="22" FontWeight="Bold" />
+            <TextBlock Text="{Binding TrackCountText}" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="accent" Click="OnPlaySelectedPlaylistClicked">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource IconPlay}" Width="13" Height="13" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+              <TextBlock Text="Play All" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <ItemsControl ItemsSource="{Binding Tracks}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TrackItemViewModel">
+              <ctrl:TrackRowView />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 2: DOWNLOADS (UNIFIED DOWNLOADING + OFFLINE SONGS)                 -->
+    <!-- ====================================================================== -->
+    <StackPanel x:Name="TabDownloadedPane" Spacing="16" IsVisible="{Binding IsDownloadedTab}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="Downloads" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" />
+          <TextBlock Text="Downloading and saved offline songs" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="accent" Padding="14,8" CornerRadius="18" VerticalAlignment="Center" Command="{Binding PlayAllDownloadsCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+            <TextBlock Text="Play Offline" FontSize="12.5" />
+          </StackPanel>
+        </Button>
+      </Grid>
+
+      <ItemsControl ItemsSource="{Binding DownloadedTracks}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TrackItemViewModel">
+            <Grid ColumnDefinitions="*,Auto">
+              <ctrl:TrackRowView Grid.Column="0" />
+              <Button Grid.Column="1"
+                      Classes="iconBtn"
+                      Width="32"
+                      Height="32"
+                      Margin="4,0,0,0"
+                      VerticalAlignment="Center"
+                      IsVisible="{Binding IsDownloading}"
+                      ToolTip.Tip="Cancel download"
+                      Click="OnCancelTrackDownloadClicked">
+                <PathIcon Data="{StaticResource IconWinClose}" Width="12" Height="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+              </Button>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <StackPanel Spacing="8" Margin="0,32" HorizontalAlignment="Center" IsVisible="{Binding !DownloadedTracks.Count}">
+        <PathIcon Data="{StaticResource IconDownload}" Width="40" Height="40" Foreground="{DynamicResource TantifyMutedTextBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="No downloads yet" FontWeight="Bold" FontSize="16" HorizontalAlignment="Center" />
+        <TextBlock Text="Tap download on any song to save it for offline playback." Foreground="{DynamicResource TantifyMutedTextBrush}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 4: LOCAL FILES                                                     -->
+    <!-- ====================================================================== -->
+    <StackPanel x:Name="TabLocalPane" Spacing="14" IsVisible="{Binding IsLocalFilesTab}">
+      <ProgressBar IsIndeterminate="{Binding IsRescanningLocal}" IsVisible="{Binding IsRescanningLocal}" Height="3" />
+      <WrapPanel Orientation="Horizontal">
+        <Button Classes="pill" Padding="14,8" Margin="0,0,8,8" Command="{Binding RescanLocalCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource IconRefresh}" Width="13" Height="13" />
+            <TextBlock Text="Rescan" FontSize="12.5" />
+          </StackPanel>
+        </Button>
+        <Button Classes="accent" Padding="14,8" CornerRadius="18" Margin="0,0,0,8" Command="{Binding PlayAllLocalCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+            <TextBlock Text="Play All" FontSize="12.5" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
+
+      <ItemsControl ItemsSource="{Binding LocalTracks}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TrackItemViewModel">
+            <ctrl:TrackRowView />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <StackPanel Spacing="8" Margin="0,32" HorizontalAlignment="Center" IsVisible="{Binding !LocalTracks.Count}">
+        <PathIcon Data="{StaticResource IconFolder}" Width="40" Height="40" Foreground="{DynamicResource TantifyMutedTextBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="No local music from specified folders" FontWeight="Bold" FontSize="16" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+        <TextBlock Text="Go to Settings -> Local Library Folders to add folders, then pull down to rescan anytime." Foreground="{DynamicResource TantifyMutedTextBrush}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 4: SETTINGS (NEXT TO LOCAL)                                        -->
+    <!-- ====================================================================== -->
+    <views:SettingsView x:Name="TabSettingsPane" IsVisible="{Binding IsSettingsTab}" />
+  </Panel>
+    </StackPanel>
+    </Panel>
   </ScrollViewer>
 </UserControl>

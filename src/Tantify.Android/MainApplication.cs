@@ -3,10 +3,14 @@ using Android.App;
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
+using Tantify.Core.Services.AudioPlayer;
 
 namespace Tantify.Android;
 
-[Application]
+[Application(
+    Label = "SoundWeaver",
+    Icon = "@mipmap/icon",
+    RoundIcon = "@mipmap/icon_round")]
 public sealed class MainApplication : AvaloniaAndroidApplication<Tantify.UI.App>
 {
     public MainApplication(IntPtr handle, JniHandleOwnership transfer)
@@ -15,6 +19,9 @@ public sealed class MainApplication : AvaloniaAndroidApplication<Tantify.UI.App>
     }
 
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
-        => base.CustomizeAppBuilder(builder).WithInterFont();
+    {
+        TantifyAudioPlayer.DefaultEngineFactory = () => new AndroidMediaAudioEngine(this);
+        return base.CustomizeAppBuilder(builder).WithInterFont();
+    }
 }
 #endif

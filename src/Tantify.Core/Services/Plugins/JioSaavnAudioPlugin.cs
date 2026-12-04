@@ -108,6 +108,15 @@ public sealed class JioSaavnAudioPlugin : IAudioSourcePlugin
                         BitrateKbps = 160,
                         PluginId = Id,
                         ExpiresAt = DateTimeOffset.UtcNow.AddHours(12)
+                    },
+                    new()
+                    {
+                        Url = candidate.SourceId.Replace("_320.mp4", "_96.mp4").Replace("_160.mp4", "_96.mp4"),
+                        Codec = "aac",
+                        Container = "mp4",
+                        BitrateKbps = 96,
+                        PluginId = Id,
+                        ExpiresAt = DateTimeOffset.UtcNow.AddHours(12)
                     }
                 };
                 return SortByQuality(directOptions, preferredQuality);

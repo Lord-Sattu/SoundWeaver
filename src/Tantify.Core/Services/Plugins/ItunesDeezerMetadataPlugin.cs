@@ -227,10 +227,83 @@ public sealed class ItunesDeezerMetadataPlugin : IMetadataPlugin
                 ArtworkUrl = hiResArt,
                 SourceKind = TrackSourceKind.Online,
                 MetadataPluginId = Id,
+                Genre = GetString(item, "primaryGenreName"),
                 Explicit = GetString(item, "trackExplicitness") == "explicit"
             });
         }
         return list;
+    }
+
+    public async Task<string?> GetDeezerArtistIdAsync(string artistName, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(artistName)) return null;
+        try
+        {
+            var encoded = Uri.EscapeDataString(artistName.Trim());
+            using var doc = await GetJsonAsync($"https://api.deezer.com/search/artist?q={encoded}&limit=1", ct);
+            if (doc?.RootElement.TryGetProperty("data", out var data) == true &&
+                data.ValueKind == JsonValueKind.Array &&
+                data.GetArrayLength() > 0)
+            {
+                return GetRawId(data[0], "id");
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    public async Task<IReadOnlyList<TantifyTrack>> GetArtistRadioTracksAsync(string artistName, int limit = 25, CancellationToken ct = default)
+    {
+        try
+        {
+            var rawId = await GetDeezerArtistIdAsync(artistName, ct);
+            if (string.IsNullOrWhiteSpace(rawId)) return [];
+
+            using var doc = await GetJsonAsync($"https://api.deezer.com/artist/{rawId}/radio?limit={limit}", ct);
+            if (doc?.RootElement.TryGetProperty("data", out var data) == true &&
+                data.ValueKind == JsonValueKind.Array)
+            {
+                return data.EnumerateArray().Select(MapDeezerTrack).ToList();
+            }
+        }
+        catch { }
+        return [];
+    }
+
+    public async Task<IReadOnlyList<ArtistSummary>> GetRelatedArtistsAsync(string artistName, int limit = 8, CancellationToken ct = default)
+    {
+        try
+        {
+            var rawId = await GetDeezerArtistIdAsync(artistName, ct);
+            if (string.IsNullOrWhiteSpace(rawId)) return [];
+
+            using var doc = await GetJsonAsync($"https://api.deezer.com/artist/{rawId}/related?limit={limit}", ct);
+            if (doc?.RootElement.TryGetProperty("data", out var data) == true &&
+                data.ValueKind == JsonValueKind.Array)
+            {
+                return data.EnumerateArray().Select(MapDeezerArtist).ToList();
+            }
+        }
+        catch { }
+        return [];
+    }
+
+    public async Task<string?> GetTrackGenreAsync(string trackTitle, string artistName, CancellationToken ct = default)
+    {
+        try
+        {
+            var query = $"{trackTitle} {artistName}".Trim();
+            var encoded = Uri.EscapeDataString(query);
+            using var doc = await GetJsonAsync($"https://itunes.apple.com/search?term={encoded}&entity=song&limit=1", ct);
+            if (doc?.RootElement.TryGetProperty("results", out var results) == true &&
+                results.ValueKind == JsonValueKind.Array &&
+                results.GetArrayLength() > 0)
+            {
+                return GetString(results[0], "primaryGenreName");
+            }
+        }
+        catch { }
+        return null;
     }
 
     private async Task<JsonDocument?> GetJsonAsync(string url, CancellationToken ct)

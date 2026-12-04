@@ -5,12 +5,12 @@
              xmlns:models="using:Tantify.Core.Models"
              x:Class="Tantify.UI.Views.SettingsView"
              x:DataType="vm:MainViewModel">
-  <ScrollViewer Padding="28,22,28,40">
-    <StackPanel Spacing="20" MaxWidth="820">
-      <StackPanel Spacing="4">
-        <TextBlock Text="Settings" FontSize="28" FontWeight="Black" />
-        <TextBlock Text="Configure Spotube-style catalog &amp; audio source plugins, streaming quality, local library folders, and theme."
+    <StackPanel Spacing="20" MaxWidth="820" Margin="0,2,0,28">
+      <StackPanel Spacing="2" Margin="0,4,0,4">
+        <TextBlock Text="Settings" FontSize="24" FontWeight="Black" />
+        <TextBlock Text="Configure music plugins, playback, streaming quality, and appearance."
                    Foreground="{DynamicResource TantifyMutedTextBrush}"
+                   FontSize="12.5"
                    TextWrapping="Wrap" />
       </StackPanel>
 
@@ -22,31 +22,28 @@
       <Border Classes="card" Padding="18">
         <StackPanel Spacing="16">
           <!-- Country / Region -->
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-            <StackPanel Grid.Column="0">
-              <TextBlock Text="Music Content Region &amp; Country" FontWeight="SemiBold" />
-              <TextBlock Text="Determines trending charts, new releases, and regional mixes" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
-            </StackPanel>
-            <ComboBox Grid.Column="1"
-                      Width="250"
+          <StackPanel Spacing="6">
+            <TextBlock Text="Music Content Region &amp; Country" FontWeight="SemiBold" />
+            <TextBlock Text="Determines trending charts, new releases, and regional mixes" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
+            <ComboBox HorizontalAlignment="Stretch"
                       ItemsSource="{Binding AvailableRegions}"
                       SelectedValue="{Binding Preferences.CountryCode, Mode=OneWay}"
                       SelectedValueBinding="{Binding Code}"
                       SelectionChanged="OnRegionChanged">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:RegionOption">
-                  <TextBlock Text="{Binding Name}" />
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
-          </Grid>
+          </StackPanel>
 
           <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
 
           <!-- Languages of Interest -->
           <StackPanel Spacing="8">
             <TextBlock Text="Languages of Interest" FontWeight="SemiBold" />
-            <TextBlock Text="Select the languages you want prioritized for charts, search, and home recommendations" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+            <TextBlock Text="Select the languages you want prioritized for charts, search, and home recommendations" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
             <ItemsControl ItemsSource="{Binding LanguageOptions}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -72,7 +69,7 @@
           <!-- Favorite Genres -->
           <StackPanel Spacing="8">
             <TextBlock Text="Favorite Genres &amp; Vibes" FontWeight="SemiBold" />
-            <TextBlock Text="Select your favorite musical genres and vibes for tailored discovery mixes" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+            <TextBlock Text="Select your favorite musical genres and vibes for tailored discovery mixes" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
             <ItemsControl ItemsSource="{Binding GenreOptions}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -102,73 +99,64 @@
                  Foreground="{DynamicResource TantifyAccentBrush}" />
       <Border Classes="card" Padding="18">
         <StackPanel Spacing="14">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-            <StackPanel Grid.Column="0">
-              <TextBlock Text="Metadata Catalog Plugin" FontWeight="SemiBold" />
-              <TextBlock Text="Choose where charts, albums, artists &amp; artwork come from" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
-            </StackPanel>
-            <ComboBox Grid.Column="1"
-                      Width="250"
+          <StackPanel Spacing="6">
+            <TextBlock Text="Metadata Catalog Plugin" FontWeight="SemiBold" />
+            <TextBlock Text="Choose where charts, albums, artists &amp; artwork come from" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
+            <ComboBox HorizontalAlignment="Stretch"
                       SelectedValue="{Binding Preferences.ActiveMetadataPluginId, Mode=OneWay}"
                       SelectedValueBinding="{Binding Id}"
                       ItemsSource="{Binding AvailableMetadataPlugins}"
                       SelectionChanged="OnMetadataPluginChanged">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="models:IMetadataPlugin">
-                  <TextBlock Text="{Binding Name}" />
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
-          </Grid>
+          </StackPanel>
 
           <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
 
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-            <StackPanel Grid.Column="0">
-              <TextBlock Text="Content Country &amp; Region" FontWeight="SemiBold" />
-              <TextBlock Text="Target country for trending charts, new releases, and curated feeds" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
-            </StackPanel>
-            <ComboBox Grid.Column="1"
-                      Width="250"
+          <StackPanel Spacing="6">
+            <TextBlock Text="Content Country &amp; Region" FontWeight="SemiBold" />
+            <TextBlock Text="Target country for trending charts, new releases, and curated feeds" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
+            <ComboBox HorizontalAlignment="Stretch"
                       ItemsSource="{Binding AvailableRegions}"
                       SelectedValue="{Binding Preferences.CountryCode, Mode=OneWay}"
                       SelectedValueBinding="{Binding Code}"
                       SelectionChanged="OnRegionChanged">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:RegionOption">
-                  <TextBlock Text="{Binding Name}" />
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
-          </Grid>
+          </StackPanel>
 
           <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
 
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-            <StackPanel Grid.Column="0">
-              <TextBlock Text="Primary Audio Stream Plugin" FontWeight="SemiBold" />
-              <TextBlock Text="YouTube Direct, Piped, Invidious, JioSaavn (320kbps), or Internet Archive" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
-            </StackPanel>
-            <ComboBox Grid.Column="1"
-                      Width="250"
+          <StackPanel Spacing="6">
+            <TextBlock Text="Primary Audio Stream Plugin" FontWeight="SemiBold" />
+            <TextBlock Text="YouTube Direct, Piped, Invidious, JioSaavn (320kbps), or Internet Archive" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
+            <ComboBox HorizontalAlignment="Stretch"
                       SelectedValue="{Binding Preferences.ActiveAudioPluginId, Mode=OneWay}"
                       SelectedValueBinding="{Binding Id}"
                       ItemsSource="{Binding AvailableAudioPlugins}"
                       SelectionChanged="OnAudioPluginChanged">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="models:IAudioSourcePlugin">
-                  <TextBlock Text="{Binding Name}" />
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
-          </Grid>
+          </StackPanel>
 
           <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
 
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="6">
               <TextBlock Text="Piped API Instance URL" FontWeight="SemiBold" />
-              <TextBox Text="{Binding PipedInstanceInput}" CornerRadius="0" />
+              <TextBox Text="{Binding PipedInstanceInput}" />
             </StackPanel>
             <Button Grid.Column="1" Classes="accent" VerticalAlignment="Bottom" Command="{Binding SavePipedUrlCommand}">
               <TextBlock Text="Save" />
@@ -180,7 +168,7 @@
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="6">
               <TextBlock Text="Invidious API Instance URL" FontWeight="SemiBold" />
-              <TextBox Text="{Binding InvidiousInstanceInput}" CornerRadius="0" />
+              <TextBox Text="{Binding InvidiousInstanceInput}" />
             </StackPanel>
             <Button Grid.Column="1" Classes="accent" VerticalAlignment="Bottom" Command="{Binding SaveInvidiousUrlCommand}">
               <TextBlock Text="Save" />
@@ -196,32 +184,41 @@
                  Foreground="{DynamicResource TantifyAccentBrush}" />
       <Border Classes="card" Padding="18">
         <StackPanel Spacing="14">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Text="Streaming Quality" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1"
-                      Width="180"
+          <StackPanel Spacing="6">
+            <TextBlock Text="Streaming Quality" FontWeight="SemiBold" />
+            <ComboBox HorizontalAlignment="Stretch"
                       ItemsSource="{Binding QualityOptions}"
                       SelectedItem="{Binding Preferences.StreamingQuality, Mode=OneWay}"
                       SelectionChanged="OnStreamingQualityChanged" />
-          </Grid>
+          </StackPanel>
 
           <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
 
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Text="Download Quality" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1"
-                      Width="180"
+          <StackPanel Spacing="6">
+            <TextBlock Text="Download Quality" FontWeight="SemiBold" />
+            <ComboBox HorizontalAlignment="Stretch"
                       ItemsSource="{Binding QualityOptions}"
                       SelectedItem="{Binding Preferences.DownloadQuality, Mode=OneWay}"
                       SelectionChanged="OnDownloadQualityChanged" />
+          </StackPanel>
+
+          <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="Autoplay Similar Music (Continuous Radio)" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="Automatically keeps playing similar songs when your current track or queue finishes" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1"
+                          IsChecked="{Binding IsAutoplayEnabled, Mode=TwoWay}" />
           </Grid>
 
           <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
 
-          <Grid ColumnDefinitions="*,Auto">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Grid.Column="0">
-              <TextBlock Text="Prefer Offline / Downloaded Files" FontWeight="SemiBold" />
-              <TextBlock Text="Play downloaded local copy automatically instead of streaming online" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+              <TextBlock Text="Prefer Offline / Downloaded Files" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="Play downloaded local copy automatically instead of streaming online" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1"
                           IsChecked="{Binding Preferences.PreferOfflineFiles, Mode=OneWay}"
@@ -233,7 +230,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0">
               <TextBlock Text="Download Directory" FontWeight="SemiBold" />
-              <TextBlock Text="{Binding Preferences.DownloadDirectory, FallbackValue='Default Music / TantiTunes Downloads'}"
+              <TextBlock Text="{Binding Preferences.DownloadDirectory, TargetNullValue='Music/SoundWeaver (Shared across versions)', FallbackValue='Music/SoundWeaver (Shared across versions)'}"
                          FontSize="12"
                          Foreground="{DynamicResource TantifyMutedTextBrush}" />
             </StackPanel>
@@ -266,8 +263,8 @@
           <ItemsControl ItemsSource="{Binding LocalFolders}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String">
-                <Grid ColumnDefinitions="*,36" Margin="0,4">
-                  <TextBlock Grid.Column="0" Text="{Binding}" VerticalAlignment="Center" />
+                <Grid ColumnDefinitions="*,36" ColumnSpacing="6" Margin="0,4">
+                  <TextBlock Grid.Column="0" Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" />
                   <Button Grid.Column="1" Classes="iconBtn" Click="OnRemoveFolderClicked" ToolTip.Tip="Remove folder">
                     <PathIcon Data="{StaticResource IconWinClose}" Width="11" Height="11" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                   </Button>
@@ -275,6 +272,44 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+
+          <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
+
+          <!-- Filter Local Audio by Minimum Length or Size -->
+          <StackPanel Spacing="10">
+            <TextBlock Text="Local Audio Scan Filters" FontWeight="SemiBold" />
+            <TextBlock Text="Only scan and add local audio files above these thresholds"
+                       FontSize="12"
+                       Foreground="{DynamicResource TantifyMutedTextBrush}"
+                       TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Text="Min Length (sec)" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                <TextBox Text="{Binding LocalMinDurationInput, Mode=TwoWay}" PlaceholderText="e.g. 30" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="Min Size (KB)" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                <TextBox Text="{Binding LocalMinSizeKbInput, Mode=TwoWay}" PlaceholderText="e.g. 500" />
+              </StackPanel>
+            </Grid>
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="pill" Padding="10,5" Margin="0,0,6,6" Command="{Binding SetLocalFilterPresetCommand}" CommandParameter="0,20">
+                <TextBlock Text="All Files" FontSize="11.5" />
+              </Button>
+              <Button Classes="pill" Padding="10,5" Margin="0,0,6,6" Command="{Binding SetLocalFilterPresetCommand}" CommandParameter="30,100">
+                <TextBlock Text="30s / 100KB+" FontSize="11.5" />
+              </Button>
+              <Button Classes="pill" Padding="10,5" Margin="0,0,6,6" Command="{Binding SetLocalFilterPresetCommand}" CommandParameter="60,500">
+                <TextBlock Text="1m / 500KB+" FontSize="11.5" />
+              </Button>
+              <Button Classes="pill" Padding="10,5" Margin="0,0,6,6" Command="{Binding SetLocalFilterPresetCommand}" CommandParameter="120,1024">
+                <TextBlock Text="2m / 1MB+" FontSize="11.5" />
+              </Button>
+            </WrapPanel>
+            <Button Classes="accent" HorizontalAlignment="Left" Padding="14,7" Command="{Binding ApplyLocalFiltersCommand}">
+              <TextBlock Text="Apply Filters &amp; Rescan" FontSize="12.5" />
+            </Button>
+          </StackPanel>
         </StackPanel>
       </Border>
 
@@ -288,15 +323,21 @@
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Grid.Column="0" Text="Theme Mode" FontWeight="SemiBold" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button Classes="pill" Classes.active="{Binding IsSystemTheme}" Command="{Binding SetThemeModeCommand}" CommandParameter="{x:Static models:AppThemeMode.System}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource IconSettings}" Width="13" Height="13" />
+                  <TextBlock Text="System" />
+                </StackPanel>
+              </Button>
               <Button Classes="pill" Classes.active="{Binding IsDarkTheme}" Command="{Binding SetThemeModeCommand}" CommandParameter="{x:Static models:AppThemeMode.Dark}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                  <PathIcon Data="{StaticResource IconMoon}" Width="14" Height="14" />
+                  <PathIcon Data="{StaticResource IconMoon}" Width="13" Height="13" />
                   <TextBlock Text="Dark" />
                 </StackPanel>
               </Button>
               <Button Classes="pill" Classes.active="{Binding IsLightTheme}" Command="{Binding SetThemeModeCommand}" CommandParameter="{x:Static models:AppThemeMode.Light}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                  <PathIcon Data="{StaticResource IconSun}" Width="14" Height="14" />
+                  <PathIcon Data="{StaticResource IconSun}" Width="13" Height="13" />
                   <TextBlock Text="Light" />
                 </StackPanel>
               </Button>
@@ -305,37 +346,63 @@
 
           <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
 
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Text="AMOLED Pure Black (Dark Mode)" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <ToggleSwitch Grid.Column="1"
-                          IsChecked="{Binding Preferences.AmoledBlack, Mode=OneWay}"
-                          IsCheckedChanged="OnAmoledChanged" />
-          </Grid>
-
-          <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
-
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Text="Accent Color" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <ItemsControl Grid.Column="1" ItemsSource="{Binding PresetAccents}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Orientation="Horizontal" Spacing="8" />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="x:String">
-                  <Button Classes="iconBtn" Width="30" Height="30" Padding="0" Click="OnAccentClicked">
-                    <Border Width="26"
-                            Height="26"
-                            CornerRadius="0"
-                            Background="{Binding Converter={x:Static conv:HexToBrushConverter.Instance}}" />
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </Grid>
+          <!-- Adaptive & Launcher Icon Presets -->
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="2">
+              <TextBlock Text="App Icon Preset" FontWeight="SemiBold" />
+              <TextBlock Text="Adaptive fills your launcher's system shape, or lock to Circle, Square, or Rounded Square"
+                         FontSize="12"
+                         Foreground="{DynamicResource TantifyMutedTextBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="pill"
+                      Classes.active="{Binding IsAdaptiveIcon}"
+                      Margin="0,0,8,8"
+                      Padding="10,7"
+                      Command="{Binding SetIconPresetCommand}"
+                      CommandParameter="{x:Static models:AppIconPreset.Adaptive}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Image Source="avares://Tantify.UI/Assets/icon_rounded.png" Width="22" Height="22" Stretch="UniformToFill" />
+                  <TextBlock Text="Adaptive" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="pill"
+                      Classes.active="{Binding IsCircleIcon}"
+                      Margin="0,0,8,8"
+                      Padding="10,7"
+                      Command="{Binding SetIconPresetCommand}"
+                      CommandParameter="{x:Static models:AppIconPreset.Circle}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Image Source="avares://Tantify.UI/Assets/icon_circle.png" Width="22" Height="22" Stretch="UniformToFill" />
+                  <TextBlock Text="Circle" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="pill"
+                      Classes.active="{Binding IsSquareIcon}"
+                      Margin="0,0,8,8"
+                      Padding="10,7"
+                      Command="{Binding SetIconPresetCommand}"
+                      CommandParameter="{x:Static models:AppIconPreset.Square}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Image Source="avares://Tantify.UI/Assets/icon_square.png" Width="22" Height="22" Stretch="UniformToFill" />
+                  <TextBlock Text="Square" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="pill"
+                      Classes.active="{Binding IsRoundedIcon}"
+                      Margin="0,0,8,8"
+                      Padding="10,7"
+                      Command="{Binding SetIconPresetCommand}"
+                      CommandParameter="{x:Static models:AppIconPreset.RoundedSquare}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Image Source="avares://Tantify.UI/Assets/icon_rounded.png" Width="22" Height="22" Stretch="UniformToFill" />
+                  <TextBlock Text="Rounded Square" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </WrapPanel>
+          </StackPanel>
         </StackPanel>
       </Border>
     </StackPanel>
-  </ScrollViewer>
 </UserControl>

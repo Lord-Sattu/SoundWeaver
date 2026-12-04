@@ -7,8 +7,8 @@
               Background="Transparent"
               Foreground="{DynamicResource TantifyTextBrush}">
   <Panel>
-    <!-- 1. Realtime Acrylic Gaussian Blur Material -->
-    <ExperimentalAcrylicBorder IsHitTestVisible="False">
+    <!-- 1. Realtime Acrylic Gaussian Blur Material (Desktop Only) -->
+    <ExperimentalAcrylicBorder IsHitTestVisible="False" IsVisible="{Binding IsDesktop}">
       <ExperimentalAcrylicBorder.Material>
         <ExperimentalAcrylicMaterial
             TintColor="{DynamicResource TantifyGlassTintColor}"
@@ -18,25 +18,33 @@
       </ExperimentalAcrylicBorder.Material>
     </ExperimentalAcrylicBorder>
 
-    <!-- 2. Translucent Frosted Glass Tint Surface -->
-    <Border Background="{DynamicResource TantifyPlayerBarBrush}"
-            IsHitTestVisible="False" />
+    <!-- 2. Rich Deep Violet-Dark Live Lyrics Focus Canvas -->
+    <Border IsHitTestVisible="False">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Offset="0.0" Color="#1F1238" />
+          <GradientStop Offset="0.52" Color="#130B24" />
+          <GradientStop Offset="1.0" Color="#090612" />
+        </LinearGradientBrush>
+      </Border.Background>
+    </Border>
 
     <!-- 3. Lyrics Content -->
     <Grid RowDefinitions="Auto,*">
-      <!-- Spotify Lyrics Top Bar -->
+      <!-- Compact Floating Track Header Card -->
       <Border Grid.Row="0"
-              Height="64"
-              Background="{DynamicResource TantifyPlayerBarBrush}"
-              BorderBrush="{DynamicResource TantifyGlassBorderBrush}"
-              BorderThickness="0,0,0,1"
-              Padding="24,0"
+              CornerRadius="16"
+              Margin="20,16,20,8"
+              Background="#1FFFFFFF"
+              BorderBrush="#24FFFFFF"
+              BorderThickness="1"
+              Padding="14,12"
               PointerPressed="OnTopBarPointerPressed"
               PointerReleased="OnTopBarPointerReleased">
-      <Grid ColumnDefinitions="42,*,Auto" ColumnSpacing="14" VerticalAlignment="Center">
-        <Border Grid.Column="0" Width="42" Height="42" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
+      <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="14" VerticalAlignment="Center">
+        <Border Grid.Column="0" Width="44" Height="44" CornerRadius="8" ClipToBounds="True" Background="#28FFFFFF">
           <Panel>
-            <PathIcon Data="{StaticResource IconMusicNote}" Width="18" Height="18" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+            <PathIcon Data="{StaticResource IconMusicNote}" Width="18" Height="18" Foreground="#B4ACC9" />
             <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding CurrentTrack}" />
           </Panel>
         </Border>
@@ -45,17 +53,18 @@
           <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='Lyrics'}"
                      FontWeight="Bold"
                      FontSize="16"
+                     Foreground="#FFFFFF"
                      TextTrimming="CharacterEllipsis"
                      MaxLines="1" />
           <TextBlock Text="{Binding CurrentTrack.ArtistDisplay, FallbackValue='Select a song to load lyrics'}"
                      FontSize="12.5"
-                     Foreground="{DynamicResource TantifyMutedTextBrush}"
+                     Foreground="#C4BDD6"
                      TextTrimming="CharacterEllipsis"
                      MaxLines="1" />
         </StackPanel>
 
         <Button Grid.Column="2" Classes="iconBtn" Command="{Binding CloseLyricsViewCommand}" ToolTip.Tip="Close Lyrics View">
-          <PathIcon Data="{StaticResource IconWinClose}" Width="14" Height="14" />
+          <PathIcon Data="{StaticResource IconWinClose}" Width="14" Height="14" Foreground="#FFFFFF" />
         </Button>
       </Grid>
     </Border>
@@ -63,7 +72,7 @@
     <!-- Spotify Scrolling Lyrics Canvas -->
     <ScrollViewer x:Name="LyricsScrollViewer" Grid.Row="1" Padding="48,36,48,60" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="16" MaxWidth="820" HorizontalAlignment="Left">
-        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingLyrics}" Height="3" Margin="0,0,0,16" />
+        <ProgressBar IsIndeterminate="{Binding IsLoadingLyrics}" IsVisible="{Binding IsLoadingLyrics}" Height="3" Margin="0,0,0,16" />
 
         <TextBlock Text="{Binding LyricsStatus}"
                    IsVisible="{Binding LyricsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -75,28 +84,14 @@
         <ItemsControl x:Name="LyricsItemsControl" ItemsSource="{Binding SyncedLyrics}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:LyricLineViewModel">
-              <Button Classes="flatBtn"
+              <Button Classes="flatBtn lyricButton"
                       Margin="0,4"
-                      Padding="6,4"
+                      Padding="8,6"
                       Click="OnLyricLineClicked">
-                <Panel>
-                  <!-- Active Line: Large 30px, Bold, High Contrast Highlight -->
-                  <TextBlock Text="{Binding Text}"
-                             TextWrapping="Wrap"
-                             FontSize="30"
-                             FontWeight="Black"
-                             Foreground="{DynamicResource TantifyAccentBrush}"
-                             IsVisible="{Binding IsActive}" />
-
-                  <!-- Inactive Lines: 22px, Muted Gray -->
-                  <TextBlock Text="{Binding Text}"
-                             TextWrapping="Wrap"
-                             FontSize="22"
-                             FontWeight="SemiBold"
-                             Foreground="{DynamicResource TantifyMutedTextBrush}"
-                             Opacity="0.65"
-                             IsVisible="{Binding !IsActive}" />
-                </Panel>
+                <TextBlock Text="{Binding Text}"
+                           TextWrapping="Wrap"
+                           Classes="largeLyricLine"
+                           Classes.active="{Binding IsActive}" />
               </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

@@ -1,8 +1,9 @@
 <Project>
   <PropertyGroup>
-    <Product>TantiTunes</Product>
-    <Company>TantiTunes</Company>
-    <Authors>TantiTunes</Authors>
+    <Product>SoundWeaver</Product>
+    <Company>Lord Sattu</Company>
+    <Authors>Lord Sattu</Authors>
+    <Version>1.0.1</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
