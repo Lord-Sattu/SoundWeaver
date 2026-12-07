@@ -62,6 +62,7 @@ public sealed record UserPreferences
     public bool AutoplaySimilarMusic { get; init; } = true;
     public bool HasCompletedInitialLocalScan { get; init; }
     public double Volume { get; init; } = 0.85;
+    public AudioEffectsSettings AudioEffects { get; init; } = new();
     public string CountryCode { get; init; } = GetDefaultCountryCode();
     public IReadOnlyList<string> SelectedLanguages { get; init; } = ["hindi", "english", "punjabi"];
     public IReadOnlyList<string> SelectedGenres { get; init; } = ["Bollywood", "Pop", "Punjabi", "Indie"];

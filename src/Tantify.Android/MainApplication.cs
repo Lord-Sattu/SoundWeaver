@@ -18,6 +18,29 @@ public sealed class MainApplication : AvaloniaAndroidApplication<Tantify.UI.App>
     {
     }
 
+    public override void OnCreate()
+    {
+        AndroidEnvironment.UnhandledExceptionRaiser += (_, e) =>
+        {
+            System.Diagnostics.Debug.WriteLine($"[SoundWeaver AndroidUnhandled] {e.Exception}");
+            if (e.Exception is OperationCanceledException)
+                e.Handled = true;
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            System.Diagnostics.Debug.WriteLine($"[SoundWeaver AppDomainUnhandled] {e.ExceptionObject}");
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            System.Diagnostics.Debug.WriteLine($"[SoundWeaver UnobservedTask] {e.Exception}");
+            e.SetObserved();
+        };
+
+        base.OnCreate();
+    }
+
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
         TantifyAudioPlayer.DefaultEngineFactory = () => new AndroidMediaAudioEngine(this);

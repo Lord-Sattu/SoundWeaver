@@ -39,11 +39,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string? _lastLyricsTrackId;
     private CancellationTokenSource? _ambientCts;
     private string? _lastAmbientTrackId;
+    private CancellationTokenSource? _fxSaveCts;
+    private DispatcherTimer? _spatialOrbitTimer;
+    private bool _isSpatialOrbitTick;
+    private bool _suppressEffectsSync;
     private Color _ambientPrimaryColor = Color.Parse("#9366FF");
     private Color _ambientSecondaryColor = Color.Parse("#4B2D9F");
     private SourcedTrack? _lastSourcedTrack;
     private int _currentQueueOffset;
     private bool _isSeekingInternally;
+    private bool _isUserScrubbing;
     private DateTime _lastBackPressUtc = DateTime.MinValue;
     private readonly Stack<int> _homeTabHistory = new();
     private bool _suppressTabHistory;
@@ -87,8 +92,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isNowPlayingOpen;
     [ObservableProperty] private bool _isLyricsViewOpen;
     [ObservableProperty] private bool _isSidePanelOpen;
-    [ObservableProperty] private int _sidePanelTabIndex; // 0 = Queue, 1 = Lyrics
-    [ObservableProperty] private int _nowPlayingMobileTab; // 0 = Song, 1 = Lyrics, 2 = Queue
+    [ObservableProperty] private int _sidePanelTabIndex = 1; // 0 = Up Next Queue, 1 = Lyrics, 2 = Equalizer & Effects
+    [ObservableProperty] private int _nowPlayingMobileTab; // 0 = Player, 1 = Lyrics, 2 = Up Next, 3 = Equalizer & Effects
     [ObservableProperty] private int _libraryTabIndex; // 0 = Playlists, 1 = Liked, 2 = Local, 3 = Downloads
     [ObservableProperty] private string _statusBanner = string.Empty;
 
@@ -118,6 +123,79 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public double AmbientGlowOpacity => IsDesktop && IsDesktopAmbientEnabled ? 1.0 : 0.0;
     public string AmbientToggleLabel => IsDesktopAmbientEnabled ? "Ambient On" : "Ambient Off";
 
+    // Realtime Sound Effects (Playback Speed, Reverb, 5-Band Equalizer)
+    [ObservableProperty] private double _playbackSpeed = 1.0;
+    [ObservableProperty] private bool _keepPitchSynced = true;
+    [ObservableProperty] private ReverbPreset _selectedReverbPreset = ReverbPreset.Off;
+    [ObservableProperty] private double _reverbWetPercent;
+    [ObservableProperty] private double _reverbRoomSizePercent = 72.0;
+    [ObservableProperty] private double _reverbDampingPercent = 45.0;
+    [ObservableProperty] private bool _equalizerEnabled;
+    [ObservableProperty] private string _selectedEqPreset = "Flat";
+    [ObservableProperty] private double _band60HzDb;
+    [ObservableProperty] private double _band230HzDb;
+    [ObservableProperty] private double _band910HzDb;
+    [ObservableProperty] private double _band3600HzDb;
+    [ObservableProperty] private double _band14000HzDb;
+    [ObservableProperty] private double _bassBoostDb;
+    [ObservableProperty] private bool _spatialEnabled;
+    [ObservableProperty] private double _spatialAzimuthDeg;
+    [ObservableProperty] private double _spatialElevationDeg;
+    [ObservableProperty] private double _spatialDistanceMeters = 2.4;
+    [ObservableProperty] private double _spatialOcclusionPercent;
+    [ObservableProperty] private double _spatialClarityPercent = 72.0;
+    [ObservableProperty] private double _spatialReflectionsPercent = 45.0;
+    [ObservableProperty] private double _spatialReverbPercent = 45.0;
+    [ObservableProperty] private SpatialViewPlane _spatialViewPlane = SpatialViewPlane.TopXZ;
+    [ObservableProperty] private bool _isSpatialOrbitEnabled;
+
+    public IReadOnlyList<string> EqPresetNames => AudioEffectsSettings.EqualizerPresetNames;
+    public IReadOnlyList<ReverbPreset> ReverbPresets => AudioEffectsSettings.ReverbPresets;
+    public string PlaybackSpeedText => $"{PlaybackSpeed:0.00}x";
+    public string ReverbWetText => $"{Math.Round(ReverbWetPercent)}%";
+    public string ReverbRoomSizeText => $"{Math.Round(ReverbRoomSizePercent)}%";
+    public string ReverbDampingText => $"{Math.Round(ReverbDampingPercent)}%";
+    public string BassBoostText => $"+{BassBoostDb:0.0} dB";
+    public string Band60HzText => FormatDb(Band60HzDb);
+    public string Band230HzText => FormatDb(Band230HzDb);
+    public string Band910HzText => FormatDb(Band910HzDb);
+    public string Band3600HzText => FormatDb(Band3600HzDb);
+    public string Band14000HzText => FormatDb(Band14000HzDb);
+    public string SpatialAzimuthText => $"{Math.Round(SpatialAzimuthDeg):+#;-#;0}°";
+    public string SpatialElevationText => $"{Math.Round(SpatialElevationDeg):+#;-#;0}°";
+    public string SpatialDistanceText => $"{SpatialDistanceMeters:0.0} m";
+    public string SpatialOcclusionText => $"{Math.Round(SpatialOcclusionPercent)}%";
+    public string SpatialClarityText => $"{Math.Round(SpatialClarityPercent)}%";
+    public string SpatialReflectionsText => $"{Math.Round(SpatialReflectionsPercent)}%";
+    public string SpatialReverbText => $"{Math.Round(SpatialReverbPercent)}%";
+    public string SpatialCoordsText
+    {
+        get
+        {
+            var (x, y, z) = CurrentAudioEffects().GetCartesianCoordinates();
+            return $"X {x:+0.00;-0.00;0.00}m   Y {y:+0.00;-0.00;0.00}m   Z {z:+0.00;-0.00;0.00}m";
+        }
+    }
+    public bool IsSpatialTopPlane => SpatialViewPlane == SpatialViewPlane.TopXZ;
+    public bool IsSpatialFrontPlane => SpatialViewPlane == SpatialViewPlane.FrontXY;
+    public bool IsSpatialSidePlane => SpatialViewPlane == SpatialViewPlane.SideZY;
+    public bool IsAnyAudioEffectActive =>
+        EqualizerEnabled || BassBoostDb > 0.05 ||
+        SpatialEnabled ||
+        Math.Abs(PlaybackSpeed - 1.0) > 0.01 ||
+        !KeepPitchSynced ||
+        (SelectedReverbPreset != ReverbPreset.Off && ReverbWetPercent > 1.0);
+    public bool IsReverbOff => SelectedReverbPreset == ReverbPreset.Off;
+    public bool IsReverbRoom => SelectedReverbPreset == ReverbPreset.Room;
+    public bool IsReverbHall => SelectedReverbPreset == ReverbPreset.Hall;
+    public bool IsReverbPlate => SelectedReverbPreset == ReverbPreset.Plate;
+    public bool IsReverbCathedral => SelectedReverbPreset == ReverbPreset.Cathedral;
+    public bool IsSpeed075 => Math.Abs(PlaybackSpeed - 0.75) < 0.03;
+    public bool IsSpeed085 => Math.Abs(PlaybackSpeed - 0.85) < 0.03;
+    public bool IsSpeed100 => Math.Abs(PlaybackSpeed - 1.00) < 0.03;
+    public bool IsSpeed125 => Math.Abs(PlaybackSpeed - 1.25) < 0.03;
+    public bool IsSpeed150 => Math.Abs(PlaybackSpeed - 1.50) < 0.03;
+
     // Player State
     [ObservableProperty] private TantifyTrack? _currentTrack;
     [ObservableProperty] private SourcedTrack? _currentSourcedTrack;
@@ -126,6 +204,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isResolving;
     [ObservableProperty] private double _positionSeconds;
     [ObservableProperty] private double _durationSeconds = 1;
+    [ObservableProperty] private double _bufferedSeconds;
+    [ObservableProperty] private double _bufferedFraction;
     [ObservableProperty] private string _positionText = "0:00";
     [ObservableProperty] private string _durationText = "0:00";
     [ObservableProperty] private double _volume = 0.85;
@@ -235,12 +315,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool HasDownloadQueue => DownloadQueue.Count > 0;
     public bool ShowQueueTab => SidePanelTabIndex == 0;
     public bool ShowLyricsTab => SidePanelTabIndex == 1;
+    public bool ShowEqualizerTab => SidePanelTabIndex == 2;
     public bool IsNowPlayingSongActive => NowPlayingMobileTab == 0;
     public bool IsNowPlayingLyricsActive => NowPlayingMobileTab == 1;
     public bool IsNowPlayingQueueActive => NowPlayingMobileTab == 2;
+    public bool IsNowPlayingEffectsActive => NowPlayingMobileTab == 3;
     public bool IsSongCoverViewVisible => !IsCompactLayout || IsNowPlayingSongActive;
     public bool IsMobileLyricsActive => IsCompactLayout && IsNowPlayingLyricsActive;
     public bool IsMobileQueueActive => IsCompactLayout && IsNowPlayingQueueActive;
+    public bool IsMobileEffectsActive => IsCompactLayout && IsNowPlayingEffectsActive;
     public bool IsSystemTheme => Preferences.ThemeMode == AppThemeMode.System;
     public bool IsDarkTheme => Preferences.ThemeMode == AppThemeMode.Dark;
     public bool IsLightTheme => Preferences.ThemeMode == AppThemeMode.Light;
@@ -274,13 +357,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsLibDownloads => LibraryTabIndex == 3;
 
     [ObservableProperty]
-    private int _homeTabIndex = 0; // 0=Home, 1=Playlists, 2=Downloads, 3=Local, 4=Settings
+    private int _homeTabIndex = 0; // 0=Home, 1=Playlists, 2=Downloads, 3=Local, 4=Settings, 5=About
 
     public bool IsHomeTab => HomeTabIndex == 0;
     public bool IsPlaylistsTab => HomeTabIndex == 1;
     public bool IsDownloadedTab => HomeTabIndex == 2;
     public bool IsLocalFilesTab => HomeTabIndex == 3;
     public bool IsSettingsTab => HomeTabIndex == 4;
+    public bool IsAboutTab => HomeTabIndex == 5;
+    public bool ShowHomeTopSearch => !IsSettingsTab && !IsAboutTab;
+    public string DeveloperName => "Lord Sattu";
+    public string DeveloperGitHubUrl => "https://github.com/Lord-Sattu/SoundWeaver";
+    public string AppVersionText => "v1.0.1";
 
     partial void OnHomeTabIndexChanged(int oldValue, int newValue)
     {
@@ -294,11 +382,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsDownloadedTab));
         OnPropertyChanged(nameof(IsLocalFilesTab));
         OnPropertyChanged(nameof(IsSettingsTab));
+        OnPropertyChanged(nameof(IsAboutTab));
+        OnPropertyChanged(nameof(ShowHomeTopSearch));
 
         if (newValue == 1) LibraryTabIndex = 0;
         else if (newValue == 2) LibraryTabIndex = 3;
         else if (newValue == 3) LibraryTabIndex = 2;
     }
+
+    [RelayCommand]
+    private void OpenAboutDeveloper() => SelectHomeTab(5);
 
     [RelayCommand]
     private void SelectHomeTab(int index)
@@ -426,6 +519,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(ShowQueueTab));
         OnPropertyChanged(nameof(ShowLyricsTab));
+        OnPropertyChanged(nameof(ShowEqualizerTab));
     }
 
     partial void OnIsPlayingChanged(bool value) => OnPropertyChanged(nameof(PlayPauseIcon));
@@ -500,13 +594,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ApplyTheme(Preferences);
             if (_platform.IsDesktop)
                 _platform.ApplyAppIconPreset(Preferences.IconPreset);
+            LoadAudioEffectsFromPreferences(Preferences.AudioEffects ?? new AudioEffectsSettings());
             SyncFolderCollection();
             RefreshPersonalizationOptions();
 
-            await LoadLibraryDataAsync();
-            _ = LoadHomeCatalogAsync();
-
+            await LoadLibraryDataAsync(includeSharedDiscovery: false);
             PushPlayerConfig();
+            Dispatcher.UIThread.Post(() => IsSplashScreenVisible = false);
+
+            _ = SyncSharedDownloadsInBackgroundAsync();
+            _ = LoadHomeCatalogAsync();
             _player.WarmupEngineInBackground();
         }
         catch { }
@@ -516,7 +613,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task LoadLibraryDataAsync()
+    private async Task LoadLibraryDataAsync(bool includeSharedDiscovery = true)
     {
         var liked = await _db.GetLikedTracksAsync();
         var history = await _db.GetPlayHistoryAsync();
@@ -526,29 +623,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _player.SeedPlayedHistory(history);
 
-        // Merge songs discovered in the persistent shared Downloads folder (Music/TantiTunes)
-        // so tracks downloaded by any app version appear automatically in the Downloads tab.
-        try
+        if (includeSharedDiscovery)
         {
-            var shared = await _platform.DiscoverSharedDownloadsAsync();
-            if (shared.Count > 0)
-            {
-                var knownPaths = new HashSet<string>(
-                    downloaded.Where(d => !string.IsNullOrWhiteSpace(d.LocalPath)).Select(d => d.LocalPath!),
-                    StringComparer.OrdinalIgnoreCase);
-                var merged = downloaded.ToList();
-                foreach (var item in shared)
-                {
-                    if (!string.IsNullOrWhiteSpace(item.LocalPath) && knownPaths.Add(item.LocalPath))
-                    {
-                        await _db.SaveDownloadedTrackAsync(item);
-                        merged.Add(item);
-                    }
-                }
-                downloaded = merged;
-            }
+            downloaded = await MergeSharedDownloadsIntoListAsync(downloaded);
         }
-        catch { }
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
@@ -578,8 +656,61 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // Only auto-scan on startup if user has specified folders and no local tracks are cached yet.
         if (Preferences.LocalMusicFolders.Count > 0 && local.Count == 0 && !Preferences.HasCompletedInitialLocalScan)
         {
-            _ = Task.Run(RescanLocalAsync);
+            Dispatcher.UIThread.Post(() => _ = RescanLocalAsync());
         }
+    }
+
+    private async Task<IReadOnlyList<TantifyTrack>> MergeSharedDownloadsIntoListAsync(IReadOnlyList<TantifyTrack> existing)
+    {
+        try
+        {
+            var shared = await _platform.DiscoverSharedDownloadsAsync();
+            if (shared.Count > 0)
+            {
+                var knownPaths = new HashSet<string>(
+                    existing.Where(d => !string.IsNullOrWhiteSpace(d.LocalPath)).Select(d => d.LocalPath!),
+                    StringComparer.OrdinalIgnoreCase);
+                var merged = existing.ToList();
+                foreach (var item in shared)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.LocalPath) && knownPaths.Add(item.LocalPath))
+                    {
+                        await _db.SaveDownloadedTrackAsync(item);
+                        merged.Add(item);
+                    }
+                }
+                return merged;
+            }
+        }
+        catch { }
+
+        return existing;
+    }
+
+    private async Task SyncSharedDownloadsInBackgroundAsync()
+    {
+        try
+        {
+            var current = await _db.GetDownloadedTracksAsync();
+            var merged = await MergeSharedDownloadsIntoListAsync(current);
+            if (merged.Count == current.Count) return;
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                var activeDownloading = DownloadedTracks.Where(d => d.IsDownloading).ToList();
+                ReplaceItems(DownloadedTracks, merged);
+                for (var i = activeDownloading.Count - 1; i >= 0; i--)
+                {
+                    var activeItem = activeDownloading[i];
+                    if (!DownloadedTracks.Any(d => d.Id == activeItem.Id))
+                        DownloadedTracks.Insert(0, activeItem);
+                }
+                RefreshAllTrackStates();
+                RebuildHomeFeedHighlights();
+                PushPlayerConfig();
+            });
+        }
+        catch { }
     }
 
     public async Task EnsureInitialLocalScanIfEmptyAsync()
@@ -714,12 +845,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            if (CatalogSections.Count == 0)
-                CatalogError = ex.Message;
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (CatalogSections.Count == 0)
+                    CatalogError = ex.Message;
+            });
         }
         finally
         {
-            IsLoadingCatalog = false;
+            Dispatcher.UIThread.Post(() => IsLoadingCatalog = false);
         }
     }
 
@@ -1054,9 +1188,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsNowPlayingSongActive));
         OnPropertyChanged(nameof(IsNowPlayingLyricsActive));
         OnPropertyChanged(nameof(IsNowPlayingQueueActive));
+        OnPropertyChanged(nameof(IsNowPlayingEffectsActive));
         OnPropertyChanged(nameof(IsSongCoverViewVisible));
         OnPropertyChanged(nameof(IsMobileLyricsActive));
         OnPropertyChanged(nameof(IsMobileQueueActive));
+        OnPropertyChanged(nameof(IsMobileEffectsActive));
     }
 
     partial void OnIsCompactLayoutChanged(bool value)
@@ -1064,10 +1200,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsSongCoverViewVisible));
         OnPropertyChanged(nameof(IsMobileLyricsActive));
         OnPropertyChanged(nameof(IsMobileQueueActive));
+        OnPropertyChanged(nameof(IsMobileEffectsActive));
     }
 
     [RelayCommand]
     private void SelectNowPlayingMobileTab(int tab) => NowPlayingMobileTab = tab;
+
+    [RelayCommand]
+    private void OpenEqualizerInNowPlaying()
+    {
+        SidePanelTabIndex = 2;
+        NowPlayingMobileTab = 3;
+        ShowNowPlayingOverlay();
+    }
 
     [RelayCommand]
     private void OpenNowPlaying()
@@ -1137,6 +1282,47 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_isSeekingInternally) return;
         _player.Seek(TimeSpan.FromSeconds(Math.Max(0, seconds)));
     }
+
+    public void BeginScrub(double seconds)
+    {
+        _isUserScrubbing = true;
+        UpdateScrub(seconds);
+    }
+
+    public void UpdateScrub(double seconds)
+    {
+        if (!_isUserScrubbing) return;
+        var clamped = Math.Clamp(seconds, 0.0, Math.Max(1.0, DurationSeconds));
+        _isSeekingInternally = true;
+        try
+        {
+            PositionSeconds = clamped;
+            PositionText = Formatters.FormatDuration(TimeSpan.FromSeconds(clamped));
+        }
+        finally
+        {
+            _isSeekingInternally = false;
+        }
+    }
+
+    public void CommitScrub(double seconds)
+    {
+        var clamped = Math.Clamp(seconds, 0.0, Math.Max(1.0, DurationSeconds));
+        _isUserScrubbing = false;
+        _isSeekingInternally = true;
+        try
+        {
+            PositionSeconds = clamped;
+            PositionText = Formatters.FormatDuration(TimeSpan.FromSeconds(clamped));
+        }
+        finally
+        {
+            _isSeekingInternally = false;
+        }
+        _player.Seek(TimeSpan.FromSeconds(clamped));
+    }
+
+    public void CancelScrub() => _isUserScrubbing = false;
 
     [RelayCommand]
     private void SeekToLyric(LyricLineViewModel? line)
@@ -1825,13 +2011,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task UpdatePreferencesAsync(Func<UserPreferences, UserPreferences> transform)
     {
-        Preferences = transform(Preferences);
-        _registry.UpdatePipedInstance(Preferences.PipedInstanceUrl);
-        _registry.UpdateInvidiousInstance(Preferences.InvidiousInstanceUrl);
-        _registry.UpdatePersonalization(Preferences.CountryCode, Preferences.SelectedLanguages, Preferences.SelectedGenres);
-        ApplyTheme(Preferences);
-        PushPlayerConfig();
-        await _db.SavePreferencesAsync(Preferences);
+        UserPreferences updated = Preferences;
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            updated = transform(Preferences);
+            Preferences = updated;
+            _registry.UpdatePipedInstance(updated.PipedInstanceUrl);
+            _registry.UpdateInvidiousInstance(updated.InvidiousInstanceUrl);
+            _registry.UpdatePersonalization(updated.CountryCode, updated.SelectedLanguages, updated.SelectedGenres);
+            ApplyTheme(updated);
+            PushPlayerConfig();
+        }
+        else
+        {
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                updated = transform(Preferences);
+                Preferences = updated;
+                _registry.UpdatePipedInstance(updated.PipedInstanceUrl);
+                _registry.UpdateInvidiousInstance(updated.InvidiousInstanceUrl);
+                _registry.UpdatePersonalization(updated.CountryCode, updated.SelectedLanguages, updated.SelectedGenres);
+                ApplyTheme(updated);
+                PushPlayerConfig();
+            });
+        }
+
+        await _db.SavePreferencesAsync(updated);
     }
 
     private void PushPlayerConfig()
@@ -2036,9 +2241,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsPlaying = snap.IsPlaying;
             IsBuffering = snap.IsBuffering;
             IsResolving = snap.IsResolving;
-            PositionSeconds = snap.Position.TotalSeconds;
-            DurationSeconds = Math.Max(1, snap.Duration.TotalSeconds);
-            PositionText = Formatters.FormatDuration(snap.Position);
+
+            bool trackChanged = snap.CurrentTrack?.Id != _lastAppliedTrackId;
+            if (trackChanged)
+                _isUserScrubbing = false;
+
+            var durSec = Math.Max(1.0, snap.Duration.TotalSeconds);
+            DurationSeconds = durSec;
+            if (!_isUserScrubbing)
+            {
+                PositionSeconds = Math.Clamp(snap.Position.TotalSeconds, 0.0, durSec);
+                PositionText = Formatters.FormatDuration(snap.Position);
+            }
+            var bufRatio = Math.Clamp(snap.BufferedFraction, 0.0, 1.0);
+            BufferedFraction = bufRatio;
+            BufferedSeconds = Math.Clamp(durSec * bufRatio, 0.0, durSec);
             DurationText = Formatters.FormatDuration(snap.Duration);
             IsMuted = snap.IsMuted;
             Shuffle = snap.Shuffle;
@@ -2083,7 +2300,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             UpdateActiveLyricLine(snap.Position);
 
-            bool trackChanged = snap.CurrentTrack?.Id != _lastAppliedTrackId;
             bool playingChanged = snap.IsPlaying != _lastAppliedIsPlaying;
             if (trackChanged || playingChanged)
             {
@@ -2115,6 +2331,382 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ActiveLyricIndex >= 0 && ActiveLyricIndex < SyncedLyrics.Count && !string.IsNullOrWhiteSpace(SyncedLyrics[ActiveLyricIndex].Text)
             ? SyncedLyrics[ActiveLyricIndex].Text
             : (!string.IsNullOrWhiteSpace(PlainLyrics) ? "Lyrics available (Tap to view)" : "Tap to view live lyrics");
+
+    partial void OnPlaybackSpeedChanged(double value) => HandleAudioEffectsPropertyChanged();
+    partial void OnKeepPitchSyncedChanged(bool value) => HandleAudioEffectsPropertyChanged();
+    partial void OnSelectedReverbPresetChanged(ReverbPreset value) => HandleAudioEffectsPropertyChanged();
+    partial void OnReverbWetPercentChanged(double value)
+    {
+        if (!_suppressEffectsSync)
+        {
+            _suppressEffectsSync = true;
+            try
+            {
+                if (value > 1.0 && SelectedReverbPreset == ReverbPreset.Off)
+                    SelectedReverbPreset = ReverbPreset.Hall;
+                else if (value <= 1.0 && SelectedReverbPreset != ReverbPreset.Off)
+                    SelectedReverbPreset = ReverbPreset.Off;
+            }
+            finally { _suppressEffectsSync = false; }
+        }
+        HandleAudioEffectsPropertyChanged();
+    }
+    partial void OnReverbRoomSizePercentChanged(double value) => HandleAudioEffectsPropertyChanged();
+    partial void OnReverbDampingPercentChanged(double value) => HandleAudioEffectsPropertyChanged();
+    partial void OnEqualizerEnabledChanged(bool value) => HandleAudioEffectsPropertyChanged();
+    partial void OnBassBoostDbChanged(double value) => HandleAudioEffectsPropertyChanged();
+    partial void OnBand60HzDbChanged(double value) => HandleEqBandSliderChanged();
+    partial void OnBand230HzDbChanged(double value) => HandleEqBandSliderChanged();
+    partial void OnBand910HzDbChanged(double value) => HandleEqBandSliderChanged();
+    partial void OnBand3600HzDbChanged(double value) => HandleEqBandSliderChanged();
+    partial void OnBand14000HzDbChanged(double value) => HandleEqBandSliderChanged();
+    partial void OnSpatialEnabledChanged(bool value)
+    {
+        if (!value && IsSpatialOrbitEnabled)
+            IsSpatialOrbitEnabled = false;
+        HandleAudioEffectsPropertyChanged();
+    }
+    partial void OnSpatialAzimuthDegChanged(double value) => HandleSpatialSliderChanged(autoEnable: !_isSpatialOrbitTick);
+    partial void OnSpatialElevationDegChanged(double value) => HandleSpatialSliderChanged(autoEnable: true);
+    partial void OnSpatialDistanceMetersChanged(double value) => HandleSpatialSliderChanged(autoEnable: true);
+    partial void OnSpatialOcclusionPercentChanged(double value) => HandleSpatialSliderChanged(autoEnable: false);
+    partial void OnSpatialClarityPercentChanged(double value) => HandleSpatialSliderChanged(autoEnable: false);
+    partial void OnSpatialReflectionsPercentChanged(double value) => HandleSpatialSliderChanged(autoEnable: false);
+    partial void OnSpatialReverbPercentChanged(double value) => HandleSpatialSliderChanged(autoEnable: false);
+    partial void OnSpatialViewPlaneChanged(SpatialViewPlane value)
+    {
+        OnPropertyChanged(nameof(IsSpatialTopPlane));
+        OnPropertyChanged(nameof(IsSpatialFrontPlane));
+        OnPropertyChanged(nameof(IsSpatialSidePlane));
+    }
+    partial void OnIsSpatialOrbitEnabledChanged(bool value)
+    {
+        if (value)
+        {
+            if (!SpatialEnabled)
+                SpatialEnabled = true;
+
+            _spatialOrbitTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(45), DispatcherPriority.Normal, OnSpatialOrbitTick);
+            _spatialOrbitTimer.Start();
+        }
+        else
+        {
+            _spatialOrbitTimer?.Stop();
+            if (!_suppressEffectsSync)
+                ApplyAndPersistAudioEffects(persistDebounced: true);
+        }
+    }
+
+    private void OnSpatialOrbitTick(object? sender, EventArgs e)
+    {
+        if (!IsSpatialOrbitEnabled || !SpatialEnabled) return;
+        _isSpatialOrbitTick = true;
+        try
+        {
+            var nextAz = SpatialAzimuthDeg + 2.2;
+            if (nextAz > 180.0) nextAz -= 360.0;
+            SpatialAzimuthDeg = nextAz;
+        }
+        finally
+        {
+            _isSpatialOrbitTick = false;
+        }
+    }
+
+    private void HandleSpatialSliderChanged(bool autoEnable)
+    {
+        if (_suppressEffectsSync) return;
+        if (autoEnable && !SpatialEnabled)
+        {
+            _suppressEffectsSync = true;
+            try { SpatialEnabled = true; }
+            finally { _suppressEffectsSync = false; }
+        }
+        ApplyAndPersistAudioEffects(persistDebounced: !_isSpatialOrbitTick);
+    }
+
+    [RelayCommand]
+    private void SetSpatialPlane(string? plane)
+    {
+        SpatialViewPlane = plane?.ToUpperInvariant() switch
+        {
+            "XY" => SpatialViewPlane.FrontXY,
+            "ZY" => SpatialViewPlane.SideZY,
+            _ => SpatialViewPlane.TopXZ
+        };
+    }
+
+    [RelayCommand]
+    private void ApplySpatialPreset(string? preset)
+    {
+        IsSpatialOrbitEnabled = false;
+        var next = CurrentAudioEffects();
+        next = (preset ?? string.Empty).ToLowerInvariant() switch
+        {
+            "center" => next with
+            {
+                SpatialEnabled = true,
+                SpatialAzimuthDeg = 0.0,
+                SpatialElevationDeg = 0.0,
+                SpatialDistanceMeters = 1.6,
+                SpatialOcclusion = 0.0,
+                SpatialClarity = 0.85,
+                SpatialReflections = 0.25,
+                SpatialReverbMix = 0.28
+            },
+            "front" => next with
+            {
+                SpatialEnabled = true,
+                SpatialAzimuthDeg = 0.0,
+                SpatialElevationDeg = 12.0,
+                SpatialDistanceMeters = 3.2,
+                SpatialOcclusion = 0.0,
+                SpatialClarity = 0.78,
+                SpatialReflections = 0.45,
+                SpatialReverbMix = 0.48
+            },
+            "behind" => next with
+            {
+                SpatialEnabled = true,
+                SpatialAzimuthDeg = 160.0,
+                SpatialElevationDeg = -6.0,
+                SpatialDistanceMeters = 3.6,
+                SpatialOcclusion = 0.15,
+                SpatialClarity = 0.62,
+                SpatialReflections = 0.48,
+                SpatialReverbMix = 0.55
+            },
+            "overhead" => next with
+            {
+                SpatialEnabled = true,
+                SpatialAzimuthDeg = 22.0,
+                SpatialElevationDeg = 68.0,
+                SpatialDistanceMeters = 3.0,
+                SpatialOcclusion = 0.0,
+                SpatialClarity = 0.75,
+                SpatialReflections = 0.52,
+                SpatialReverbMix = 0.58
+            },
+            "wideleft" => next with
+            {
+                SpatialEnabled = true,
+                SpatialAzimuthDeg = -75.0,
+                SpatialElevationDeg = 8.0,
+                SpatialDistanceMeters = 2.5,
+                SpatialOcclusion = 0.0,
+                SpatialClarity = 0.80,
+                SpatialReflections = 0.38,
+                SpatialReverbMix = 0.42
+            },
+            "wideright" => next with
+            {
+                SpatialEnabled = true,
+                SpatialAzimuthDeg = 75.0,
+                SpatialElevationDeg = 8.0,
+                SpatialDistanceMeters = 2.5,
+                SpatialOcclusion = 0.0,
+                SpatialClarity = 0.80,
+                SpatialReflections = 0.38,
+                SpatialReverbMix = 0.42
+            },
+            _ => next
+        };
+        LoadAudioEffectsFromPreferences(next, persistDebounced: true);
+    }
+
+    [RelayCommand]
+    private void ToggleSpatialOrbit()
+    {
+        IsSpatialOrbitEnabled = !IsSpatialOrbitEnabled;
+    }
+
+    private void HandleEqBandSliderChanged()
+    {
+        if (!_suppressEffectsSync)
+        {
+            _suppressEffectsSync = true;
+            try
+            {
+                EqualizerEnabled = true;
+                SelectedEqPreset = "Custom";
+            }
+            finally { _suppressEffectsSync = false; }
+        }
+        HandleAudioEffectsPropertyChanged();
+    }
+
+    private void HandleAudioEffectsPropertyChanged()
+    {
+        if (_suppressEffectsSync) return;
+        ApplyAndPersistAudioEffects(persistDebounced: true);
+    }
+
+    [RelayCommand]
+    private void ApplyEqPreset(string? presetName)
+    {
+        if (string.IsNullOrWhiteSpace(presetName)) return;
+        var next = CurrentAudioEffects().WithEqualizerPreset(presetName);
+        LoadAudioEffectsFromPreferences(next, persistDebounced: true);
+    }
+
+    [RelayCommand]
+    private void ApplyReverbPreset(ReverbPreset preset)
+    {
+        var next = CurrentAudioEffects().WithReverbPreset(preset);
+        LoadAudioEffectsFromPreferences(next, persistDebounced: true);
+    }
+
+    [RelayCommand]
+    private void ApplySpeedPreset(string? speedStr)
+    {
+        if (double.TryParse(speedStr, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var speed))
+        {
+            PlaybackSpeed = Math.Clamp(speed, 0.5, 2.0);
+        }
+    }
+
+    [RelayCommand]
+    private void ApplySlowedReverbPreset()
+    {
+        var next = CurrentAudioEffects()
+            .WithReverbPreset(ReverbPreset.Hall)
+            .WithEqualizerPreset("Lo-Fi") with
+        {
+            PlaybackSpeed = 0.85,
+            KeepPitchSynced = false,
+            ReverbWetMix = 0.65,
+            ReverbRoomSize = 0.82
+        };
+        LoadAudioEffectsFromPreferences(next, persistDebounced: true);
+        ShowToastAction?.Invoke("Applied Slowed + Reverb");
+    }
+
+    [RelayCommand]
+    private void ResetAudioEffects()
+    {
+        IsSpatialOrbitEnabled = false;
+        LoadAudioEffectsFromPreferences(new AudioEffectsSettings(), persistDebounced: true);
+        ShowToastAction?.Invoke("Audio effects reset");
+    }
+
+    private void LoadAudioEffectsFromPreferences(AudioEffectsSettings fx, bool persistDebounced = false)
+    {
+        _suppressEffectsSync = true;
+        try
+        {
+            PlaybackSpeed = Math.Clamp(fx.PlaybackSpeed, 0.5, 2.0);
+            KeepPitchSynced = fx.KeepPitchSynced;
+            SelectedReverbPreset = fx.ReverbPreset;
+            ReverbWetPercent = Math.Clamp(fx.ReverbWetMix * 100.0, 0.0, 100.0);
+            ReverbRoomSizePercent = Math.Clamp(fx.ReverbRoomSize * 100.0, 10.0, 100.0);
+            ReverbDampingPercent = Math.Clamp(fx.ReverbDamping * 100.0, 0.0, 100.0);
+            EqualizerEnabled = fx.EqualizerEnabled;
+            SelectedEqPreset = string.IsNullOrWhiteSpace(fx.EqualizerPresetName) ? "Flat" : fx.EqualizerPresetName;
+            Band60HzDb = Math.Clamp(fx.Band60HzDb, -12.0, 12.0);
+            Band230HzDb = Math.Clamp(fx.Band230HzDb, -12.0, 12.0);
+            Band910HzDb = Math.Clamp(fx.Band910HzDb, -12.0, 12.0);
+            Band3600HzDb = Math.Clamp(fx.Band3600HzDb, -12.0, 12.0);
+            Band14000HzDb = Math.Clamp(fx.Band14000HzDb, -12.0, 12.0);
+            BassBoostDb = Math.Clamp(fx.BassBoostDb, 0.0, 12.0);
+            SpatialEnabled = fx.SpatialEnabled;
+            SpatialAzimuthDeg = Math.Clamp(fx.SpatialAzimuthDeg, -180.0, 180.0);
+            SpatialElevationDeg = Math.Clamp(fx.SpatialElevationDeg, -90.0, 90.0);
+            SpatialDistanceMeters = Math.Clamp(fx.SpatialDistanceMeters, 0.5, 12.0);
+            SpatialOcclusionPercent = Math.Clamp(fx.SpatialOcclusion * 100.0, 0.0, 100.0);
+            SpatialClarityPercent = Math.Clamp(fx.SpatialClarity * 100.0, 0.0, 100.0);
+            SpatialReflectionsPercent = Math.Clamp(fx.SpatialReflections * 100.0, 0.0, 100.0);
+            SpatialReverbPercent = Math.Clamp(fx.SpatialReverbMix * 100.0, 0.0, 100.0);
+        }
+        finally
+        {
+            _suppressEffectsSync = false;
+        }
+
+        ApplyAndPersistAudioEffects(persistDebounced);
+    }
+
+    private AudioEffectsSettings CurrentAudioEffects() => new()
+    {
+        PlaybackSpeed = Math.Clamp(PlaybackSpeed, 0.5, 2.0),
+        KeepPitchSynced = KeepPitchSynced,
+        ReverbPreset = SelectedReverbPreset,
+        ReverbWetMix = Math.Clamp(ReverbWetPercent / 100.0, 0.0, 1.0),
+        ReverbRoomSize = Math.Clamp(ReverbRoomSizePercent / 100.0, 0.1, 1.0),
+        ReverbDamping = Math.Clamp(ReverbDampingPercent / 100.0, 0.0, 1.0),
+        EqualizerEnabled = EqualizerEnabled,
+        EqualizerPresetName = SelectedEqPreset,
+        Band60HzDb = Band60HzDb,
+        Band230HzDb = Band230HzDb,
+        Band910HzDb = Band910HzDb,
+        Band3600HzDb = Band3600HzDb,
+        Band14000HzDb = Band14000HzDb,
+        BassBoostDb = BassBoostDb,
+        SpatialEnabled = SpatialEnabled,
+        SpatialAzimuthDeg = Math.Clamp(SpatialAzimuthDeg, -180.0, 180.0),
+        SpatialElevationDeg = Math.Clamp(SpatialElevationDeg, -90.0, 90.0),
+        SpatialDistanceMeters = Math.Clamp(SpatialDistanceMeters, 0.5, 12.0),
+        SpatialOcclusion = Math.Clamp(SpatialOcclusionPercent / 100.0, 0.0, 1.0),
+        SpatialClarity = Math.Clamp(SpatialClarityPercent / 100.0, 0.0, 1.0),
+        SpatialReflections = Math.Clamp(SpatialReflectionsPercent / 100.0, 0.0, 1.0),
+        SpatialReverbMix = Math.Clamp(SpatialReverbPercent / 100.0, 0.0, 1.0)
+    };
+
+    private void ApplyAndPersistAudioEffects(bool persistDebounced)
+    {
+        var fx = CurrentAudioEffects();
+        _player.ApplyAudioEffects(fx);
+
+        OnPropertyChanged(nameof(PlaybackSpeedText));
+        OnPropertyChanged(nameof(ReverbWetText));
+        OnPropertyChanged(nameof(ReverbRoomSizeText));
+        OnPropertyChanged(nameof(ReverbDampingText));
+        OnPropertyChanged(nameof(BassBoostText));
+        OnPropertyChanged(nameof(Band60HzText));
+        OnPropertyChanged(nameof(Band230HzText));
+        OnPropertyChanged(nameof(Band910HzText));
+        OnPropertyChanged(nameof(Band3600HzText));
+        OnPropertyChanged(nameof(Band14000HzText));
+        OnPropertyChanged(nameof(SpatialAzimuthText));
+        OnPropertyChanged(nameof(SpatialElevationText));
+        OnPropertyChanged(nameof(SpatialDistanceText));
+        OnPropertyChanged(nameof(SpatialOcclusionText));
+        OnPropertyChanged(nameof(SpatialClarityText));
+        OnPropertyChanged(nameof(SpatialReflectionsText));
+        OnPropertyChanged(nameof(SpatialReverbText));
+        OnPropertyChanged(nameof(SpatialCoordsText));
+        OnPropertyChanged(nameof(IsAnyAudioEffectActive));
+        OnPropertyChanged(nameof(IsReverbOff));
+        OnPropertyChanged(nameof(IsReverbRoom));
+        OnPropertyChanged(nameof(IsReverbHall));
+        OnPropertyChanged(nameof(IsReverbPlate));
+        OnPropertyChanged(nameof(IsReverbCathedral));
+        OnPropertyChanged(nameof(IsSpeed075));
+        OnPropertyChanged(nameof(IsSpeed085));
+        OnPropertyChanged(nameof(IsSpeed100));
+        OnPropertyChanged(nameof(IsSpeed125));
+        OnPropertyChanged(nameof(IsSpeed150));
+
+        if (!persistDebounced) return;
+
+        Preferences = Preferences with { AudioEffects = fx };
+        _fxSaveCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _fxSaveCts = cts;
+        var toSave = Preferences;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(400, cts.Token);
+                if (!cts.Token.IsCancellationRequested)
+                    await _db.SavePreferencesAsync(toSave, cts.Token);
+            }
+            catch { }
+        }, cts.Token);
+    }
+
+    private static string FormatDb(double db)
+        => db >= 0.05 ? $"+{db:0.0} dB" : (db <= -0.05 ? $"{db:0.0} dB" : "0.0 dB");
 
     [RelayCommand]
     private void ToggleDesktopAmbient()
@@ -2601,6 +3193,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _homeSearchCts?.Cancel();
         _lyricsCts?.Cancel();
         _ambientCts?.Cancel();
+        _fxSaveCts?.Cancel();
+        _spatialOrbitTimer?.Stop();
         _localScanLock.Dispose();
         _player.Dispose();
     }

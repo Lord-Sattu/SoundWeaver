@@ -34,12 +34,23 @@ public interface IErrorReportingAudioEngine : IAudioEngine
     event Action<string>? PlaybackFailed;
 }
 
+public interface IEffectsAudioEngine : IAudioEngine
+{
+    bool SupportsRealtimeReverbAndPitch { get; }
+    void ApplyAudioEffects(AudioEffectsSettings effects);
+}
+
+public interface IBufferProgressAudioEngine : IAudioEngine
+{
+    event Action<double>? BufferedFractionChanged;
+}
+
 /// <summary>
 /// Cross-platform LibVLCSharp audio engine (Windows + Android).
 /// Configured with browser user-agent and network buffering to reliably stream
 /// YouTube (googlevideo), JioSaavn, Piped, Invidious, and local audio.
 /// </summary>
-public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
+public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine, IEffectsAudioEngine, IBufferProgressAudioEngine
 {
     private const string BrowserUserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -47,9 +58,21 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _player;
     private readonly SemaphoreSlim _vlcLock = new(1, 1);
+    private readonly StereoReverbDsp _reverbDsp = new();
+    private readonly WinMmWaveOutSink? _waveOutSink;
+    private readonly MediaPlayer.LibVLCAudioPlayCb? _audioPlayCb;
+    private readonly MediaPlayer.LibVLCAudioPauseCb? _audioPauseCb;
+    private readonly MediaPlayer.LibVLCAudioResumeCb? _audioResumeCb;
+    private readonly MediaPlayer.LibVLCAudioFlushCb? _audioFlushCb;
+    private readonly MediaPlayer.LibVLCAudioDrainCb? _audioDrainCb;
+    private readonly MediaPlayer.LibVLCVolumeCb? _audioVolumeCb;
     private Media? _currentMedia;
+    private Equalizer? _vlcEqualizer;
+    private AudioEffectsSettings _effects = new();
     private long _lastPositionTickMs;
     private long _playOpenGen;
+    private volatile bool _isLocalUri;
+    private float _lastCachePercent;
     private volatile bool _disposed;
 
     public LibVlcAudioEngine()
@@ -58,6 +81,12 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
 
         _libVlc = new LibVLC(
             "--no-video",
+            "--no-spu",
+            "--no-osd",
+            "--no-stats",
+            "--no-sub-autodetect-file",
+            "--ignore-config",
+            "--quiet",
             $"--http-user-agent={BrowserUserAgent}",
             "--http-referrer=https://www.youtube.com/",
             "--network-caching=3000",
@@ -65,6 +94,40 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
             "--file-caching=2000");
 
         _player = new MediaPlayer(_libVlc);
+
+        if (WinMmWaveOutSink.TryCreate(out var waveOut) && waveOut is not null)
+        {
+            _waveOutSink = waveOut;
+            _audioPlayCb = (_, samples, count, _) =>
+            {
+                if (!_disposed) _waveOutSink.Write(samples, count, _reverbDsp);
+            };
+            _audioPauseCb = (_, _) =>
+            {
+                if (!_disposed) _waveOutSink.Pause();
+            };
+            _audioResumeCb = (_, _) =>
+            {
+                if (!_disposed) _waveOutSink.Resume();
+            };
+            _audioFlushCb = (_, _) =>
+            {
+                if (!_disposed)
+                {
+                    _waveOutSink.Flush();
+                    _reverbDsp.ResetState();
+                }
+            };
+            _audioDrainCb = _ => { };
+            _audioVolumeCb = (_, vol, mute) =>
+            {
+                if (!_disposed) _reverbDsp.SetVolume((int)Math.Round(vol * 100f), mute);
+            };
+
+            _player.SetAudioFormat("S16N", 44100, 2);
+            _player.SetAudioCallbacks(_audioPlayCb, _audioPauseCb, _audioResumeCb, _audioFlushCb, _audioDrainCb);
+            _player.SetVolumeCallback(_audioVolumeCb);
+        }
 
         _player.Playing += (_, _) =>
         {
@@ -95,7 +158,10 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
         };
         _player.Buffering += (_, e) =>
         {
-            if (!_disposed) BufferingChanged?.Invoke(e.Cache < 100f);
+            if (_disposed) return;
+            _lastCachePercent = Math.Clamp(e.Cache, 0f, 100f);
+            BufferingChanged?.Invoke(e.Cache < 100f);
+            EmitBufferedEstimate();
         };
         _player.TimeChanged += (_, e) =>
         {
@@ -104,6 +170,7 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
             if (now - _lastPositionTickMs < 400) return;
             _lastPositionTickMs = now;
             PositionChanged?.Invoke(TimeSpan.FromMilliseconds(Math.Max(0, e.Time)));
+            EmitBufferedEstimate();
         };
         _player.LengthChanged += (_, e) =>
         {
@@ -153,8 +220,74 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
     public event Action<TimeSpan>? DurationChanged;
     public event Action? MediaEnded;
     public event Action<string>? PlaybackFailed;
+    public event Action<double>? BufferedFractionChanged;
 
     public bool IsPlaying => _player.IsPlaying;
+
+    private void EmitBufferedEstimate()
+    {
+        if (_disposed) return;
+        if (_isLocalUri)
+        {
+            BufferedFractionChanged?.Invoke(1.0);
+            return;
+        }
+        var lenMs = Math.Max(1L, _player.Length);
+        var posRatio = Math.Clamp(_player.Time / (double)lenMs, 0.0, 1.0);
+        var lookaheadRatio = Math.Clamp(4500.0 / lenMs, 0.02, 0.14) * (_lastCachePercent / 100.0);
+        BufferedFractionChanged?.Invoke(Math.Clamp(posRatio + lookaheadRatio, posRatio, 1.0));
+    }
+    public bool SupportsRealtimeReverbAndPitch => _waveOutSink is not null;
+
+    public void ApplyAudioEffects(AudioEffectsSettings effects)
+    {
+        _effects = effects;
+        _reverbDsp.UpdateEffects(effects);
+        if (_disposed) return;
+
+        _ = Task.Run(async () =>
+        {
+            await _vlcLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (_disposed) return;
+                ApplyRealtimeEqualizerAndSpeedLocked(effects);
+            }
+            catch { }
+            finally { _vlcLock.Release(); }
+        });
+    }
+
+    private void ApplyRealtimeEqualizerAndSpeedLocked(AudioEffectsSettings effects)
+    {
+        try
+        {
+            var rate = (float)Math.Clamp(effects.PlaybackSpeed, 0.5, 2.0);
+            _player.SetRate(rate);
+        }
+        catch { }
+
+        try
+        {
+            if (effects.EqualizerEnabled || effects.BassBoostDb > 0.05)
+            {
+                _vlcEqualizer ??= new Equalizer();
+                _vlcEqualizer.SetPreamp(0f);
+                var bands = effects.ToTenBandGainsDb();
+                var count = Math.Min((uint)bands.Length, _vlcEqualizer.BandCount);
+                for (uint i = 0; i < count; i++)
+                {
+                    _vlcEqualizer.SetAmp(bands[i], i);
+                }
+                _player.SetEqualizer(_vlcEqualizer);
+            }
+            else
+            {
+                _player.UnsetEqualizer();
+            }
+        }
+        catch { }
+    }
 
     public Task OpenAndPlayAsync(string uri)
     {
@@ -170,6 +303,12 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
                 if (_disposed || gen != Volatile.Read(ref _playOpenGen))
                     return;
 
+                var fx = _effects;
+                _isLocalUri = !uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                              !uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+                _lastCachePercent = _isLocalUri ? 100f : 0f;
+                BufferedFractionChanged?.Invoke(_isLocalUri ? 1.0 : 0.0);
+
                 Media media;
                 if (uri.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
                 {
@@ -183,9 +322,19 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
                     media.AddOption(":network-caching=3000");
                 }
 
+                if (!fx.KeepPitchSynced)
+                {
+                    media.AddOption(":no-audio-time-stretch");
+                }
+
+                _waveOutSink?.Flush();
+                _reverbDsp.ResetState();
+                _reverbDsp.UpdateEffects(fx);
+
                 var oldMedia = _currentMedia;
                 _currentMedia = media;
                 _player.Play(media);
+                ApplyRealtimeEqualizerAndSpeedLocked(fx);
                 try { oldMedia?.Dispose(); } catch { }
             }
             catch (Exception ex)
@@ -268,7 +417,11 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
     {
         if (_disposed) return;
         var clamped = Math.Clamp(volumePercent, 0, 100);
-        try { _player.Volume = clamped; } catch { }
+        _reverbDsp.SetVolume(clamped);
+        if (_waveOutSink is null)
+        {
+            try { _player.Volume = clamped; } catch { }
+        }
     }
 
     public void Dispose()
@@ -277,10 +430,13 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
         _vlcLock.Wait(500);
         try
         {
+            try { _vlcEqualizer?.Dispose(); } catch { }
+            _vlcEqualizer = null;
             try { _currentMedia?.Dispose(); } catch { }
             _currentMedia = null;
             try { _player.Dispose(); } catch { }
             try { _libVlc.Dispose(); } catch { }
+            try { _waveOutSink?.Dispose(); } catch { }
         }
         finally
         {
@@ -294,11 +450,12 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine
 /// Background-initialized audio engine proxy so app startup never blocks the UI thread
 /// while native LibVLC libraries load.
 /// </summary>
-public sealed class DeferredAudioEngine : IErrorReportingAudioEngine
+public sealed class DeferredAudioEngine : IErrorReportingAudioEngine, IEffectsAudioEngine, IBufferProgressAudioEngine
 {
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private IAudioEngine? _inner;
     private int _pendingVolume = 85;
+    private AudioEffectsSettings _pendingEffects = new();
     private bool _disposed;
 
     public event Action<bool>? PlayingChanged;
@@ -307,8 +464,16 @@ public sealed class DeferredAudioEngine : IErrorReportingAudioEngine
     public event Action<TimeSpan>? DurationChanged;
     public event Action? MediaEnded;
     public event Action<string>? PlaybackFailed;
+    public event Action<double>? BufferedFractionChanged;
 
     public bool IsPlaying => _inner?.IsPlaying ?? false;
+    public bool SupportsRealtimeReverbAndPitch => (_inner as IEffectsAudioEngine)?.SupportsRealtimeReverbAndPitch ?? false;
+
+    public void ApplyAudioEffects(AudioEffectsSettings effects)
+    {
+        _pendingEffects = effects;
+        (_inner as IEffectsAudioEngine)?.ApplyAudioEffects(effects);
+    }
 
     public void WarmupInBackground()
     {
@@ -347,7 +512,15 @@ public sealed class DeferredAudioEngine : IErrorReportingAudioEngine
             {
                 errEngine.PlaybackFailed += msg => PlaybackFailed?.Invoke(msg);
             }
+            if (created is IBufferProgressAudioEngine bufEngine)
+            {
+                bufEngine.BufferedFractionChanged += ratio => BufferedFractionChanged?.Invoke(ratio);
+            }
             created.SetVolume(_pendingVolume);
+            if (created is IEffectsAudioEngine fxEngine)
+            {
+                fxEngine.ApplyAudioEffects(_pendingEffects);
+            }
 
             _inner = created;
             return created;
@@ -398,6 +571,7 @@ public sealed record PlayerSnapshot
     public bool IsResolving { get; init; }
     public TimeSpan Position { get; init; }
     public TimeSpan Duration { get; init; }
+    public double BufferedFraction { get; init; }
     public double Volume { get; init; } = 0.85;
     public bool IsMuted { get; init; }
     public bool Shuffle { get; init; }
@@ -436,6 +610,7 @@ public sealed class TantifyAudioPlayer : IDisposable
     private CancellationTokenSource? _loadCts;
     private int _upNextSyncNonce;
     private CancellationTokenSource? _upNextSyncCts;
+    private AudioEffectsSettings _effects = new();
     private readonly HashSet<string> _autoplayTrackIds = new();
     private readonly HashSet<string> _playedTrackIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<TantifyTrack> _playedHistory = new();
@@ -470,12 +645,27 @@ public sealed class TantifyAudioPlayer : IDisposable
                 _ = Task.Run(() => HandlePlaybackFailedAsync(msg, failedNonce));
             };
         }
+        if (_engine is IBufferProgressAudioEngine bufEngine)
+        {
+            bufEngine.BufferedFractionChanged += ratio =>
+                Emit(_snapshot with { BufferedFraction = Math.Clamp(ratio, 0.0, 1.0) });
+        }
         _engine.SetVolume((int)Math.Round(_snapshot.Volume * 100));
     }
 
     public event Action<PlayerSnapshot>? SnapshotChanged;
     public event Action<TantifyTrack>? TrackStarted;
     public PlayerSnapshot Snapshot => _snapshot;
+    public AudioEffectsSettings Effects => _effects;
+
+    public void ApplyAudioEffects(AudioEffectsSettings effects)
+    {
+        _effects = effects;
+        if (_engine is IEffectsAudioEngine fxEngine)
+        {
+            fxEngine.ApplyAudioEffects(effects);
+        }
+    }
 
     public void UpdateConfig(
         string activeAudioPluginId,
@@ -608,6 +798,7 @@ public sealed class TantifyAudioPlayer : IDisposable
             IsResolving = true,
             Position = TimeSpan.Zero,
             Duration = track.Duration,
+            BufferedFraction = 0.0,
             ErrorMessage = null
         });
 
@@ -985,8 +1176,8 @@ public sealed class NullAudioEngine : IAudioEngine
     public event Action<bool>? PlayingChanged;
     public event Action<bool>? BufferingChanged;
     public event Action<TimeSpan>? PositionChanged;
-    public event Action<TimeSpan>? DurationChanged;
-    public event Action? MediaEnded;
+    public event Action<TimeSpan>? DurationChanged { add { } remove { } }
+    public event Action? MediaEnded { add { } remove { } }
 
     public bool IsPlaying => false;
 

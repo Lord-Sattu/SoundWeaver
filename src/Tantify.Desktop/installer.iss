@@ -37,6 +37,8 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir={#OutDir}
 OutputBaseFilename=SoundWeaver-Installer-{#MyAppVersion}
+Compression=lzma2/ultra64
+LZMANumBlockThreads=4
 SolidCompression=yes
 WizardStyle=modern slate
 

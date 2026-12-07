@@ -56,6 +56,31 @@
       <!-- Inputs -->
       <SolidColorBrush x:Key="TantifyInputBgBrush" Color="#222222" />
       <SolidColorBrush x:Key="TantifyInputBorderBrush" Color="#383838" />
+
+      <!-- Player & Effects Surface / Scrims (Dark Mode) -->
+      <LinearGradientBrush x:Key="TantifyPlayerBackdropBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0.0" Color="#1F1238" />
+        <GradientStop Offset="0.52" Color="#130B24" />
+        <GradientStop Offset="1.0" Color="#090612" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="TantifyCanvasTopScrimBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0.0" Color="#A607050E" />
+        <GradientStop Offset="1.0" Color="#0007050E" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="TantifyCanvasBottomScrimBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0.0" Color="#0007050E" />
+        <GradientStop Offset="0.38" Color="#1C07050E" />
+        <GradientStop Offset="0.64" Color="#BC07050E" />
+        <GradientStop Offset="0.82" Color="#F007050E" />
+        <GradientStop Offset="1.0" Color="#FF07050E" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="TantifyCanvasOverlayPillBgBrush" Color="#5C181424" />
+      <SolidColorBrush x:Key="TantifyCanvasOverlayPillBorderBrush" Color="#2EFFFFFF" />
+      <SolidColorBrush x:Key="TantifySeekTrackBgBrush" Color="#26FFFFFF" />
+      <SolidColorBrush x:Key="TantifyPreloadTrackBrush" Color="#5CFFFFFF" />
+      <SolidColorBrush x:Key="TantifyEffectsCardBgBrush" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="TantifyEffectsCardBorderBrush" Color="#22FFFFFF" />
+      <SolidColorBrush x:Key="TantifyErrorTextBrush" Color="#FFFF7B7B" />
     </ResourceDictionary>
 
     <!-- ====================================================================== -->
@@ -99,6 +124,31 @@
       <!-- Inputs -->
       <SolidColorBrush x:Key="TantifyInputBgBrush" Color="#F3F4F6" />
       <SolidColorBrush x:Key="TantifyInputBorderBrush" Color="#D1D5DB" />
+
+      <!-- Player & Effects Surface / Scrims (Light Mode) -->
+      <LinearGradientBrush x:Key="TantifyPlayerBackdropBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0.0" Color="#F3EEFF" />
+        <GradientStop Offset="0.52" Color="#FAF8FF" />
+        <GradientStop Offset="1.0" Color="#FFFFFF" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="TantifyCanvasTopScrimBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0.0" Color="#CCFFFFFF" />
+        <GradientStop Offset="1.0" Color="#00FFFFFF" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="TantifyCanvasBottomScrimBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0.0" Color="#00F8F7FC" />
+        <GradientStop Offset="0.38" Color="#28F8F7FC" />
+        <GradientStop Offset="0.64" Color="#CCF8F7FC" />
+        <GradientStop Offset="0.82" Color="#F2F8F7FC" />
+        <GradientStop Offset="1.0" Color="#FFF8F7FC" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="TantifyCanvasOverlayPillBgBrush" Color="#D9FFFFFF" />
+      <SolidColorBrush x:Key="TantifyCanvasOverlayPillBorderBrush" Color="#22000000" />
+      <SolidColorBrush x:Key="TantifySeekTrackBgBrush" Color="#1A000000" />
+      <SolidColorBrush x:Key="TantifyPreloadTrackBrush" Color="#45000000" />
+      <SolidColorBrush x:Key="TantifyEffectsCardBgBrush" Color="#DCFFFFFF" />
+      <SolidColorBrush x:Key="TantifyEffectsCardBorderBrush" Color="#1A000000" />
+      <SolidColorBrush x:Key="TantifyErrorTextBrush" Color="#FFDC2626" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

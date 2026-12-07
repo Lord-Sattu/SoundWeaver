@@ -1,0 +1,374 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tantify.UI.ViewModels"
+             xmlns:models="using:Tantify.Core.Models"
+             xmlns:ctrl="using:Tantify.UI.Controls"
+             x:Class="Tantify.UI.Controls.AudioEffectsPanel"
+             x:DataType="vm:MainViewModel">
+  <StackPanel Spacing="14" Margin="2,2,2,18">
+    <!-- Top Studio DSP Status Header + Quick Actions -->
+    <Border CornerRadius="14"
+            Padding="14"
+            Background="{DynamicResource TantifyEffectsCardBgBrush}"
+            BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}"
+            BorderThickness="1">
+      <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <Border Width="38" Height="38" CornerRadius="11" Background="{DynamicResource TantifyAccentSoftBrush}">
+            <PathIcon Data="{StaticResource IconEqualizer}" Width="18" Height="18" Foreground="{DynamicResource TantifyAccentBrush}" />
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <TextBlock Text="SoundWeaver Audio Studio" FontSize="14" FontWeight="Bold" />
+            <TextBlock Text="Realtime DSP speed, reverb, 3D spatial &amp; 5-band EQ" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <Border Grid.Column="2" CornerRadius="10" Padding="10,5" VerticalAlignment="Center"
+                  Background="{DynamicResource TantifyAccentSoftBrush}"
+                  IsVisible="{Binding IsAnyAudioEffectActive}">
+            <TextBlock Text="FX ON" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TantifyAccentBrush}" />
+          </Border>
+          <Border Grid.Column="2" CornerRadius="10" Padding="10,5" VerticalAlignment="Center"
+                  Background="{DynamicResource TantifyElevatedBrush}"
+                  IsVisible="{Binding !IsAnyAudioEffectActive}">
+            <TextBlock Text="FLAT" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+          </Border>
+        </Grid>
+
+        <WrapPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Classes="accent"
+                  MinHeight="40"
+                  Padding="16,9"
+                  CornerRadius="20"
+                  Margin="0,0,8,6"
+                  Command="{Binding ApplySlowedReverbPresetCommand}">
+            <TextBlock Text="Slowed + Reverb" FontSize="12.5" FontWeight="Bold" />
+          </Button>
+          <Button Classes="pill fxTouch"
+                  Margin="0,0,8,6"
+                  Command="{Binding ResetAudioEffectsCommand}">
+            <TextBlock Text="Reset All" FontSize="12.5" />
+          </Button>
+        </WrapPanel>
+      </Grid>
+    </Border>
+
+    <!-- 1. Playback Speed & Pitch -->
+    <Border CornerRadius="14"
+            Padding="14"
+            Background="{DynamicResource TantifyEffectsCardBgBrush}"
+            BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}"
+            BorderThickness="1">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <StackPanel Grid.Column="0" Spacing="2">
+            <TextBlock Text="Playback Speed" FontWeight="Bold" FontSize="14" />
+            <TextBlock Text="Realtime tempo from 0.50x to 2.00x" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+          </StackPanel>
+          <Border Grid.Column="1" Background="{DynamicResource TantifyAccentSoftBrush}" CornerRadius="10" Padding="11,5" MinWidth="58" VerticalAlignment="Center">
+            <TextBlock Text="{Binding PlaybackSpeedText}" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center" Foreground="{DynamicResource TantifyAccentBrush}" />
+          </Border>
+        </Grid>
+
+        <Slider Classes="fxSlider"
+                Minimum="0.50"
+                Maximum="2.00"
+                Value="{Binding PlaybackSpeed, Mode=TwoWay}" />
+
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsSpeed075}" Margin="0,0,8,6" Command="{Binding ApplySpeedPresetCommand}" CommandParameter="0.75">
+            <TextBlock Text="0.75x" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsSpeed085}" Margin="0,0,8,6" Command="{Binding ApplySpeedPresetCommand}" CommandParameter="0.85">
+            <TextBlock Text="0.85x" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsSpeed100}" Margin="0,0,8,6" Command="{Binding ApplySpeedPresetCommand}" CommandParameter="1.00">
+            <TextBlock Text="1.0x" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsSpeed125}" Margin="0,0,8,6" Command="{Binding ApplySpeedPresetCommand}" CommandParameter="1.25">
+            <TextBlock Text="1.25x" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsSpeed150}" Margin="0,0,8,6" Command="{Binding ApplySpeedPresetCommand}" CommandParameter="1.50">
+            <TextBlock Text="1.5x" FontSize="12" />
+          </Button>
+        </WrapPanel>
+
+        <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" Margin="0,2" />
+
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+            <TextBlock Text="Preserve Original Pitch" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="Turn off for authentic slowed / nightcore pitch shift" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding KeepPitchSynced, Mode=TwoWay}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- 2. Reverb & Room Space -->
+    <Border CornerRadius="14"
+            Padding="14"
+            Background="{DynamicResource TantifyEffectsCardBgBrush}"
+            BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}"
+            BorderThickness="1">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <StackPanel Grid.Column="0" Spacing="2">
+            <TextBlock Text="Reverb &amp; Room Space" FontWeight="Bold" FontSize="14" />
+            <TextBlock Text="Studio Freeverb acoustic reflection depth" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+          </StackPanel>
+          <Border Grid.Column="1" Background="{DynamicResource TantifyAccentSoftBrush}" CornerRadius="10" Padding="11,5" MinWidth="58" VerticalAlignment="Center">
+            <TextBlock Text="{Binding ReverbWetText}" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center" Foreground="{DynamicResource TantifyAccentBrush}" />
+          </Border>
+        </Grid>
+
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsReverbOff}" Margin="0,0,8,6" Command="{Binding ApplyReverbPresetCommand}" CommandParameter="{x:Static models:ReverbPreset.Off}">
+            <TextBlock Text="Off" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsReverbRoom}" Margin="0,0,8,6" Command="{Binding ApplyReverbPresetCommand}" CommandParameter="{x:Static models:ReverbPreset.Room}">
+            <TextBlock Text="Room" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsReverbHall}" Margin="0,0,8,6" Command="{Binding ApplyReverbPresetCommand}" CommandParameter="{x:Static models:ReverbPreset.Hall}">
+            <TextBlock Text="Hall" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsReverbPlate}" Margin="0,0,8,6" Command="{Binding ApplyReverbPresetCommand}" CommandParameter="{x:Static models:ReverbPreset.Plate}">
+            <TextBlock Text="Plate" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsReverbCathedral}" Margin="0,0,8,6" Command="{Binding ApplyReverbPresetCommand}" CommandParameter="{x:Static models:ReverbPreset.Cathedral}">
+            <TextBlock Text="Cathedral" FontSize="12" />
+          </Button>
+        </WrapPanel>
+
+        <Grid ColumnDefinitions="84,*,54" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="Reverb Mix" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="0" Maximum="100" Value="{Binding ReverbWetPercent, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding ReverbWetText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="84,*,54" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="Room Size" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="10" Maximum="100" Value="{Binding ReverbRoomSizePercent, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding ReverbRoomSizeText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="84,*,54" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="Warmth" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="0" Maximum="100" Value="{Binding ReverbDampingPercent, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding ReverbDampingText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- 3. 3D Spatial Sound (dearVR PRO-inspired Interactive Stage + Coupled 3D Room Reverb) -->
+    <Border CornerRadius="14"
+            Padding="14"
+            Background="{DynamicResource TantifyEffectsCardBgBrush}"
+            BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}"
+            BorderThickness="1">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="2">
+            <TextBlock Text="3D Spatial Position" FontWeight="Bold" FontSize="14" />
+            <TextBlock Text="Interactive dearVR binaural stage with 3D room reverb" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding SpatialEnabled, Mode=TwoWay}" />
+        </Grid>
+
+        <!-- Quick Spatial Presets + 8D Orbit -->
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="pill fxTouch" Margin="0,0,8,6" Command="{Binding ApplySpatialPresetCommand}" CommandParameter="center">
+            <TextBlock Text="Center" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Margin="0,0,8,6" Command="{Binding ApplySpatialPresetCommand}" CommandParameter="front">
+            <TextBlock Text="Stage Front" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Margin="0,0,8,6" Command="{Binding ApplySpatialPresetCommand}" CommandParameter="behind">
+            <TextBlock Text="Behind" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Margin="0,0,8,6" Command="{Binding ApplySpatialPresetCommand}" CommandParameter="overhead">
+            <TextBlock Text="Overhead" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Margin="0,0,8,6" Command="{Binding ApplySpatialPresetCommand}" CommandParameter="wideleft">
+            <TextBlock Text="Left" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Margin="0,0,8,6" Command="{Binding ApplySpatialPresetCommand}" CommandParameter="wideright">
+            <TextBlock Text="Right" FontSize="12" />
+          </Button>
+          <Button Classes="pill fxTouch" Classes.active="{Binding IsSpatialOrbitEnabled}" Margin="0,0,8,6" Command="{Binding ToggleSpatialOrbitCommand}">
+            <TextBlock Text="8D Orbit" FontSize="12" FontWeight="SemiBold" />
+          </Button>
+        </WrapPanel>
+
+        <!-- Azimuth Touch Slider -->
+        <StackPanel Spacing="2">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Grid.Column="0" Text="AZIMUTH" FontSize="11" FontWeight="Bold" LetterSpacing="1.2" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Background="{DynamicResource TantifyAccentSoftBrush}" BorderBrush="{DynamicResource TantifyAccentGlowBrush}" BorderThickness="1" CornerRadius="8" Padding="10,3" MinWidth="54">
+              <TextBlock Text="{Binding SpatialAzimuthText}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TantifyAccentBrush}" HorizontalAlignment="Center" />
+            </Border>
+          </Grid>
+          <Slider Classes="fxSlider" Minimum="-180" Maximum="180" Value="{Binding SpatialAzimuthDeg, Mode=TwoWay}" />
+        </StackPanel>
+
+        <!-- Vertical Elevation Touch Slider + Interactive Light/Dark/Accent Graph -->
+        <Grid ColumnDefinitions="52,*" ColumnSpacing="10">
+          <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" RowSpacing="4">
+            <TextBlock Grid.Row="0" Text="ELEV" FontSize="10.5" FontWeight="Bold" LetterSpacing="1.1" Foreground="{DynamicResource TantifyMutedTextBrush}" HorizontalAlignment="Center" />
+            <Slider Grid.Row="1"
+                    Classes="fxSlider"
+                    Orientation="Vertical"
+                    HorizontalAlignment="Center"
+                    Height="178"
+                    Minimum="-90"
+                    Maximum="90"
+                    Value="{Binding SpatialElevationDeg, Mode=TwoWay}" />
+            <Border Grid.Row="2" Background="{DynamicResource TantifyAccentSoftBrush}" BorderBrush="{DynamicResource TantifyAccentGlowBrush}" BorderThickness="1" CornerRadius="8" Padding="6,3">
+              <TextBlock Text="{Binding SpatialElevationText}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TantifyAccentBrush}" HorizontalAlignment="Center" />
+            </Border>
+          </Grid>
+
+          <ctrl:SpatialPositionPad Grid.Column="1"
+                                   Height="236"
+                                   AzimuthDeg="{Binding SpatialAzimuthDeg, Mode=TwoWay}"
+                                   ElevationDeg="{Binding SpatialElevationDeg, Mode=TwoWay}"
+                                   DistanceMeters="{Binding SpatialDistanceMeters, Mode=TwoWay}"
+                                   SpatialEnabled="{Binding SpatialEnabled, Mode=TwoWay}"
+                                   ViewPlane="{Binding SpatialViewPlane}"
+                                   AccentBrush="{DynamicResource TantifyAccentBrush}" />
+        </Grid>
+
+        <!-- Plane Selector + XYZ Cartesian Readout Bar (Light/Dark + Accent Aware) -->
+        <Border CornerRadius="10"
+                Background="{DynamicResource TantifyElevatedBrush}"
+                BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}"
+                BorderThickness="1"
+                Padding="8">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+              <Button Classes="pill" Classes.active="{Binding IsSpatialTopPlane}" MinHeight="34" Padding="11,5" CornerRadius="17" Command="{Binding SetSpatialPlaneCommand}" CommandParameter="XZ">
+                <TextBlock Text="X/Z" FontSize="11.5" FontWeight="Bold" />
+              </Button>
+              <Button Classes="pill" Classes.active="{Binding IsSpatialFrontPlane}" MinHeight="34" Padding="11,5" CornerRadius="17" Command="{Binding SetSpatialPlaneCommand}" CommandParameter="XY">
+                <TextBlock Text="X/Y" FontSize="11.5" FontWeight="Bold" />
+              </Button>
+              <Button Classes="pill" Classes.active="{Binding IsSpatialSidePlane}" MinHeight="34" Padding="11,5" CornerRadius="17" Command="{Binding SetSpatialPlaneCommand}" CommandParameter="ZY">
+                <TextBlock Text="Z/Y" FontSize="11.5" FontWeight="Bold" />
+              </Button>
+            </StackPanel>
+            <TextBlock Grid.Column="1"
+                       Text="{Binding SpatialCoordsText}"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TantifyAccentBrush}"
+                       VerticalAlignment="Center"
+                       HorizontalAlignment="Right"
+                       TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Border>
+
+        <!-- Distance, Room Reverb & Spatial Acoustic Parameters -->
+        <Grid ColumnDefinitions="88,*,54" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="Distance" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="0.5" Maximum="12.0" Value="{Binding SpatialDistanceMeters, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding SpatialDistanceText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="88,*,54" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="3D Reverb" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="0" Maximum="100" Value="{Binding SpatialReverbPercent, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding SpatialReverbText}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TantifyAccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="88,*,54" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="Reflections" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="0" Maximum="100" Value="{Binding SpatialReflectionsPercent, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding SpatialReflectionsText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="88,*,54" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="Occlusion" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="0" Maximum="100" Value="{Binding SpatialOcclusionPercent, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding SpatialOcclusionText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="88,*,54" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="Clarity" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="0" Maximum="100" Value="{Binding SpatialClarityPercent, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding SpatialClarityText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- 4. 5-Band Equalizer & Bass Boost -->
+    <Border CornerRadius="14"
+            Padding="14"
+            Background="{DynamicResource TantifyEffectsCardBgBrush}"
+            BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}"
+            BorderThickness="1">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <StackPanel Grid.Column="0" Spacing="2">
+            <TextBlock Text="Audio Band Equalizer" FontWeight="Bold" FontSize="14" />
+            <TextBlock Text="{Binding SelectedEqPreset}" FontSize="12" Foreground="{DynamicResource TantifyAccentBrush}" FontWeight="SemiBold" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding EqualizerEnabled, Mode=TwoWay}" />
+        </Grid>
+
+        <ItemsControl ItemsSource="{Binding EqPresetNames}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <Button Classes="pill fxTouch"
+                      Margin="0,0,8,6"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).ApplyEqPresetCommand}"
+                      CommandParameter="{Binding}">
+                <TextBlock Text="{Binding}" FontSize="12" />
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Grid ColumnDefinitions="84,*,58" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="Bass Boost" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="0" Maximum="12" Value="{Binding BassBoostDb, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding BassBoostText}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TantifyAccentBrush}" />
+        </Grid>
+
+        <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" Margin="0,2" />
+
+        <Grid ColumnDefinitions="84,*,58" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="60 Hz" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="-12" Maximum="12" Value="{Binding Band60HzDb, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding Band60HzText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="84,*,58" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="230 Hz" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="-12" Maximum="12" Value="{Binding Band230HzDb, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding Band230HzText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="84,*,58" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="910 Hz" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="-12" Maximum="12" Value="{Binding Band910HzDb, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding Band910HzText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="84,*,58" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="3.6 kHz" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="-12" Maximum="12" Value="{Binding Band3600HzDb, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding Band3600HzText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid ColumnDefinitions="84,*,58" ColumnSpacing="10" MinHeight="42">
+          <TextBlock Grid.Column="0" Text="14 kHz" FontSize="12.5" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Classes="fxSlider" Minimum="-12" Maximum="12" Value="{Binding Band14000HzDb, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding Band14000HzText}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

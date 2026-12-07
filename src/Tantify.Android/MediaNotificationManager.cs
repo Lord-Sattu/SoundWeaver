@@ -145,16 +145,22 @@ public static class MediaNotificationManager
                             }
                         }
 
-                        if (bmp is not null && _currentBitmapKey == key)
-                        {
-                            var scaled = global::Android.Graphics.Bitmap.CreateScaledBitmap(bmp, 192, 192, true);
-                            if (!ReferenceEquals(scaled, bmp))
+                            if (bmp is not null && _currentBitmapKey == key)
                             {
-                                bmp.Recycle();
+                                var scaled = global::Android.Graphics.Bitmap.CreateScaledBitmap(bmp, 192, 192, true);
+                                if (!ReferenceEquals(scaled, bmp))
+                                {
+                                    bmp.Recycle();
+                                }
+                                Dispatcher.UIThread.Post(() =>
+                                {
+                                    if (_currentBitmapKey == key)
+                                    {
+                                        _currentBitmap = scaled;
+                                        UpdateNotification(track, App.CurrentMainViewModel?.IsPlaying ?? isPlaying);
+                                    }
+                                });
                             }
-                            _currentBitmap = scaled;
-                            UpdateNotification(track, App.CurrentMainViewModel?.IsPlaying ?? isPlaying);
-                        }
                     }
                     catch { }
                 });

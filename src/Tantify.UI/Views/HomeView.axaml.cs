@@ -403,6 +403,7 @@ public partial class HomeView : UserControl
     private void OnTabDownloadedClicked(object? sender, RoutedEventArgs e) => MainVm?.SelectHomeTabCommand.Execute(2);
     private void OnTabLocalFilesClicked(object? sender, RoutedEventArgs e) => MainVm?.SelectHomeTabCommand.Execute(3);
     private void OnTabSettingsClicked(object? sender, RoutedEventArgs e) => MainVm?.SelectHomeTabCommand.Execute(4);
+    private void OnTabAboutClicked(object? sender, RoutedEventArgs e) => MainVm?.SelectHomeTabCommand.Execute(5);
 
     private void OnOpenPlaylistClicked(object? sender, RoutedEventArgs e)
     {

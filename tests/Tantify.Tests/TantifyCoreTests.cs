@@ -491,4 +491,253 @@ public sealed class TantifyCoreTests
         Assert.Equal("end_2", player.Snapshot.CurrentTrack?.Id);
         Assert.Equal("https://stream.example/end_2.m4a", fakeEngine.LastOpenedUri);
     }
+
+    [Fact]
+    public async Task AudioEffectsSettings_MapsBandsPresetsAndPersistsToDatabase()
+    {
+        var fx = new AudioEffectsSettings()
+            .WithEqualizerPreset("Bass Boost")
+            .WithReverbPreset(ReverbPreset.Cathedral) with
+        {
+            PlaybackSpeed = 0.85,
+            KeepPitchSynced = false
+        };
+
+        var tenBands = fx.ToTenBandGainsDb();
+        Assert.Equal(10, tenBands.Length);
+        Assert.True(tenBands[0] > 8.0f);
+        Assert.True(fx.EvaluateGainDbAtFrequencyHz(60.0) > 8.0);
+
+        var dbPath = Path.Combine(Path.GetTempPath(), $"tantify_fx_test_{Guid.NewGuid():N}.db");
+        try
+        {
+            var db = new AppDatabase(dbPath);
+            await db.SavePreferencesAsync(new UserPreferences { AudioEffects = fx });
+            var loaded = await db.LoadPreferencesAsync();
+            Assert.Equal(0.85, loaded.AudioEffects.PlaybackSpeed);
+            Assert.False(loaded.AudioEffects.KeepPitchSynced);
+            Assert.Equal(ReverbPreset.Cathedral, loaded.AudioEffects.ReverbPreset);
+            Assert.True(loaded.AudioEffects.EqualizerEnabled);
+            Assert.Equal("Bass Boost", loaded.AudioEffects.EqualizerPresetName);
+        }
+        finally
+        {
+            if (File.Exists(dbPath)) File.Delete(dbPath);
+        }
+    }
+
+    private sealed class CountingFakeAudioEngine : IEffectsAudioEngine, IBufferProgressAudioEngine
+    {
+        public event Action<bool>? PlayingChanged;
+        public event Action<bool>? BufferingChanged;
+        public event Action<TimeSpan>? PositionChanged;
+        public event Action<TimeSpan>? DurationChanged;
+        public event Action? MediaEnded;
+        public event Action<double>? BufferedFractionChanged;
+
+        public int OpenCount { get; private set; }
+        public AudioEffectsSettings? LastEffects { get; private set; }
+        public bool IsPlaying { get; private set; }
+        public bool SupportsRealtimeReverbAndPitch => true;
+
+        public void ApplyAudioEffects(AudioEffectsSettings effects) => LastEffects = effects;
+        public void EmitBuffered(double ratio) => BufferedFractionChanged?.Invoke(ratio);
+
+        public Task OpenAndPlayAsync(string uri)
+        {
+            OpenCount++;
+            IsPlaying = true;
+            BufferingChanged?.Invoke(false);
+            PlayingChanged?.Invoke(true);
+            DurationChanged?.Invoke(TimeSpan.FromMinutes(3));
+            return Task.CompletedTask;
+        }
+
+        public void TogglePlayPause() { IsPlaying = !IsPlaying; PlayingChanged?.Invoke(IsPlaying); }
+        public void Pause() { IsPlaying = false; PlayingChanged?.Invoke(false); }
+        public void Play() { IsPlaying = true; PlayingChanged?.Invoke(true); }
+        public void Seek(TimeSpan position) => PositionChanged?.Invoke(position);
+        public void SetVolume(int volumePercent) { }
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task ApplyAudioEffects_UpdatesRealtimeWithoutReopeningOrStallingStream()
+    {
+        var engine = new CountingFakeAudioEngine();
+        var plugin = new PerTrackFakeAudioPlugin();
+        var registry = new PluginRegistry(audioPlugins: [plugin]);
+        using var player = new TantifyAudioPlayer(registry, engine)
+        {
+            AutoplaySimilarMusic = false
+        };
+
+        await player.PlaySingleAsync(new TantifyTrack
+        {
+            Id = "fx_1",
+            Title = "Ambient Test",
+            Artists = [new ArtistSummary("a1", "Artist")]
+        });
+        Assert.Equal(1, engine.OpenCount);
+
+        player.ApplyAudioEffects(new AudioEffectsSettings().WithReverbPreset(ReverbPreset.Hall));
+        player.ApplyAudioEffects(new AudioEffectsSettings().WithReverbPreset(ReverbPreset.Cathedral) with { ReverbWetMix = 0.8 });
+        await Task.Delay(320);
+
+        Assert.Equal(1, engine.OpenCount);
+        Assert.Equal(ReverbPreset.Cathedral, engine.LastEffects?.ReverbPreset);
+        Assert.Equal(0.8, engine.LastEffects?.ReverbWetMix);
+    }
+
+    [Fact]
+    public async Task BufferedFraction_UpdatesSnapshotAndResetsOnNewTrack()
+    {
+        var engine = new CountingFakeAudioEngine();
+        var plugin = new PerTrackFakeAudioPlugin();
+        var registry = new PluginRegistry(audioPlugins: [plugin]);
+        using var player = new TantifyAudioPlayer(registry, engine)
+        {
+            AutoplaySimilarMusic = false
+        };
+
+        await player.PlaySingleAsync(new TantifyTrack
+        {
+            Id = "buf_1",
+            Title = "Buffer One",
+            Artists = [new ArtistSummary("a1", "Artist")]
+        });
+
+        engine.EmitBuffered(0.42);
+        Assert.Equal(0.42, player.Snapshot.BufferedFraction, precision: 3);
+
+        engine.EmitBuffered(1.5);
+        Assert.Equal(1.0, player.Snapshot.BufferedFraction, precision: 3);
+
+        await player.PlaySingleAsync(new TantifyTrack
+        {
+            Id = "buf_2",
+            Title = "Buffer Two",
+            Artists = [new ArtistSummary("a2", "Artist")]
+        });
+        engine.EmitBuffered(0.15);
+        Assert.Equal(0.15, player.Snapshot.BufferedFraction, precision: 3);
+    }
+
+    [Fact]
+    public void AudioEffectsSettings_CartesianCoordinates_MatchSphericalAxes()
+    {
+        var front = new AudioEffectsSettings
+        {
+            SpatialAzimuthDeg = 0,
+            SpatialElevationDeg = 0,
+            SpatialDistanceMeters = 4.0
+        }.GetCartesianCoordinates();
+        Assert.Equal(0.0, front.X, precision: 3);
+        Assert.Equal(0.0, front.Y, precision: 3);
+        Assert.Equal(4.0, front.Z, precision: 3);
+
+        var right = new AudioEffectsSettings
+        {
+            SpatialAzimuthDeg = 90,
+            SpatialElevationDeg = 0,
+            SpatialDistanceMeters = 3.0
+        }.GetCartesianCoordinates();
+        Assert.Equal(3.0, right.X, precision: 3);
+        Assert.Equal(0.0, right.Y, precision: 3);
+        Assert.Equal(0.0, right.Z, precision: 2);
+
+        var overhead = new AudioEffectsSettings
+        {
+            SpatialAzimuthDeg = 0,
+            SpatialElevationDeg = 90,
+            SpatialDistanceMeters = 2.5
+        }.GetCartesianCoordinates();
+        Assert.Equal(2.5, overhead.Y, precision: 3);
+    }
+
+    [Fact]
+    public void StereoReverbDsp_SpatialRightPan_CreatesInterauralLevelDifference()
+    {
+        var dsp = new StereoReverbDsp();
+        var fx = new AudioEffectsSettings
+        {
+            SpatialEnabled = true,
+            SpatialAzimuthDeg = 90.0,
+            SpatialElevationDeg = 0.0,
+            SpatialDistanceMeters = 1.8,
+            SpatialOcclusion = 0.0,
+            SpatialClarity = 0.85,
+            SpatialReflections = 0.25
+        };
+
+        const int frames = 2048;
+        var bytes = new byte[frames * 4];
+        for (var i = 0; i < frames; i++)
+        {
+            var sample = (short)(Math.Sin(2.0 * Math.PI * 1000.0 * i / 44100.0) * 12000.0);
+            bytes[i * 4] = (byte)(sample & 0xFF);
+            bytes[i * 4 + 1] = (byte)((sample >> 8) & 0xFF);
+            bytes[i * 4 + 2] = (byte)(sample & 0xFF);
+            bytes[i * 4 + 3] = (byte)((sample >> 8) & 0xFF);
+        }
+
+        dsp.UpdateEffects(fx);
+        dsp.ProcessInterleavedS16(bytes, bytes.Length);
+
+        double leftEnergy = 0;
+        double rightEnergy = 0;
+        // Measure second half after parameter smoothing has settled
+        for (var i = frames / 2; i < frames; i++)
+        {
+            var l = (short)(bytes[i * 4] | (bytes[i * 4 + 1] << 8));
+            var r = (short)(bytes[i * 4 + 2] | (bytes[i * 4 + 3] << 8));
+            leftEnergy += Math.Abs((double)l);
+            rightEnergy += Math.Abs((double)r);
+        }
+
+        Assert.True(rightEnergy > leftEnergy * 1.4, $"Expected right ear energy ({rightEnergy}) >> left ear energy ({leftEnergy}) at +90 deg azimuth.");
+    }
+
+    [Fact]
+    public void StereoReverbDsp_SpatialEnabled_GeneratesRoomReverbTailWhenPresetOff()
+    {
+        var dsp = new StereoReverbDsp();
+        var fx = new AudioEffectsSettings
+        {
+            ReverbPreset = ReverbPreset.Off,
+            SpatialEnabled = true,
+            SpatialAzimuthDeg = 25.0,
+            SpatialDistanceMeters = 6.0,
+            SpatialReflections = 0.6,
+            SpatialReverbMix = 0.65
+        };
+        dsp.UpdateEffects(fx);
+
+        // Feed impulse burst followed by silence so only room reflections + reverb tail remain
+        const int burstFrames = 2048;
+        var burst = new byte[burstFrames * 4];
+        for (var i = 0; i < burstFrames; i++)
+        {
+            var sample = (short)(Math.Sin(2.0 * Math.PI * 440.0 * i / 44100.0) * 18000.0);
+            burst[i * 4] = (byte)(sample & 0xFF);
+            burst[i * 4 + 1] = (byte)((sample >> 8) & 0xFF);
+            burst[i * 4 + 2] = (byte)(sample & 0xFF);
+            burst[i * 4 + 3] = (byte)((sample >> 8) & 0xFF);
+        }
+        dsp.ProcessInterleavedS16(burst, burst.Length);
+
+        const int silenceFrames = 4096;
+        var silence = new byte[silenceFrames * 4];
+        dsp.ProcessInterleavedS16(silence, silence.Length);
+
+        double tailEnergy = 0;
+        for (var i = silenceFrames / 2; i < silenceFrames; i++)
+        {
+            var l = (short)(silence[i * 4] | (silence[i * 4 + 1] << 8));
+            var r = (short)(silence[i * 4 + 2] | (silence[i * 4 + 3] << 8));
+            tailEnergy += Math.Abs((double)l) + Math.Abs((double)r);
+        }
+
+        Assert.True(tailEnergy > 5000.0, $"Expected audible 3D spatial reverb tail even with ReverbPreset.Off, got tailEnergy={tailEnergy}");
+    }
 }

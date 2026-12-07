@@ -4,11 +4,12 @@
               xmlns:models="using:Tantify.Core.Models"
               xmlns:svc="using:Tantify.UI.Services"
               xmlns:views="using:Tantify.UI.Views"
+              xmlns:ctrl="using:Tantify.UI.Controls"
               xmlns:conv="using:Tantify.UI.Converters"
               x:Class="Tantify.UI.Views.NowPlayingView"
               x:DataType="vm:MainViewModel"
               Background="Transparent"
-              Foreground="#FFFFFF">
+              Foreground="{DynamicResource TantifyTextBrush}">
   <Panel>
     <!-- ====================================================================== -->
     <!-- BACKGROUND LAYERS                                                      -->
@@ -25,7 +26,7 @@
       <Image Source="{Binding AmbientBlurredBitmap}"
              Stretch="UniformToFill"
              Opacity="{Binding AmbientBlurOpacity}"
-             RenderOptions.BitmapInterpolationMode="HighQuality">
+             RenderOptions.BitmapInterpolationMode="LowQuality">
         <Image.Transitions>
           <Transitions>
             <DoubleTransition Property="Opacity" Duration="0:0:0.65" Easing="CubicEaseOut" />
@@ -49,45 +50,22 @@
       <Border Background="{Binding AmbientScrimBrush}" />
     </Panel>
 
-    <!-- Mobile Live Lyrics / Queue Atmospheric Violet-Dark Gradient Backdrop -->
-    <Border IsVisible="{Binding IsCompactLayout}" IsHitTestVisible="False">
-      <Border.Background>
-        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-          <GradientStop Offset="0.0" Color="#1F1238" />
-          <GradientStop Offset="0.52" Color="#130B24" />
-          <GradientStop Offset="1.0" Color="#090612" />
-        </LinearGradientBrush>
-      </Border.Background>
-    </Border>
+    <!-- Mobile Live Lyrics / Queue / Effects Theme-Aware Atmospheric Backdrop -->
+    <Border IsVisible="{Binding IsCompactLayout}"
+            IsHitTestVisible="False"
+            Background="{DynamicResource TantifyPlayerBackdropBrush}" />
 
     <!-- Mobile Full-Bleed Canvas Art Backdrop (Visible on Canvas / Audio Tab 0) -->
     <Panel IsVisible="{Binding IsCompactLayout}" IsHitTestVisible="False">
       <Panel IsVisible="{Binding IsNowPlayingSongActive}">
-        <Border Background="#0E0B18">
-          <PathIcon Data="{StaticResource IconMusicNote}" Width="72" Height="72" Foreground="#28FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Border Background="{DynamicResource TantifyBgBrush}">
+          <PathIcon Data="{StaticResource IconMusicNote}" Width="72" Height="72" Foreground="{DynamicResource TantifyMutedTextBrush}" Opacity="0.35" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <Image Stretch="UniformToFill" svc:ArtworkLoader.HighRes="True" svc:ArtworkLoader.Track="{Binding CurrentTrack}" />
-        <!-- Top Subtle Vignette Scrim -->
-        <Border VerticalAlignment="Top" Height="150">
-          <Border.Background>
-            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-              <GradientStop Offset="0.0" Color="#B007050E" />
-              <GradientStop Offset="1.0" Color="#0007050E" />
-            </LinearGradientBrush>
-          </Border.Background>
-        </Border>
-        <!-- Bottom Deep Scrim for Crisp Text Contrast -->
-        <Border>
-          <Border.Background>
-            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-              <GradientStop Offset="0.0" Color="#0007050E" />
-              <GradientStop Offset="0.38" Color="#1807050E" />
-              <GradientStop Offset="0.64" Color="#BA07050E" />
-              <GradientStop Offset="0.82" Color="#EE07050E" />
-              <GradientStop Offset="1.0" Color="#FF07050E" />
-            </LinearGradientBrush>
-          </Border.Background>
-        </Border>
+        <!-- Top Subtle Vignette Scrim (Dark & Light Mode Compatible) -->
+        <Border VerticalAlignment="Top" Height="150" Background="{DynamicResource TantifyCanvasTopScrimBrush}" />
+        <!-- Lower Faded Section Scrim for Player Controller (Dark & Light Mode Compatible) -->
+        <Border Background="{DynamicResource TantifyCanvasBottomScrimBrush}" />
       </Panel>
     </Panel>
 
@@ -169,12 +147,12 @@
                       Width="42"
                       Height="42"
                       CornerRadius="21"
-                      Background="#5C181424"
-                      BorderBrush="#2EFFFFFF"
+                      Background="{DynamicResource TantifyCanvasOverlayPillBgBrush}"
+                      BorderBrush="{DynamicResource TantifyCanvasOverlayPillBorderBrush}"
                       BorderThickness="1"
                       Command="{Binding CloseNowPlayingCommand}"
                       ToolTip.Tip="Close / Swipe Down">
-                <PathIcon Data="{StaticResource IconChevronDown}" Width="16" Height="16" Foreground="#FFFFFF" />
+                <PathIcon Data="{StaticResource IconChevronDown}" Width="16" Height="16" Foreground="{DynamicResource TantifyTextBrush}" />
               </Button>
 
               <Border Grid.Column="1"
@@ -182,14 +160,14 @@
                       VerticalAlignment="Center"
                       CornerRadius="18"
                       Padding="16,7"
-                      Background="#5C181424"
-                      BorderBrush="#2EFFFFFF"
+                      Background="{DynamicResource TantifyCanvasOverlayPillBgBrush}"
+                      BorderBrush="{DynamicResource TantifyCanvasOverlayPillBorderBrush}"
                       BorderThickness="1"
                       PointerPressed="OnDragHandlePressed">
                 <TextBlock Text="Canvas Mode"
                            FontSize="12"
                            FontWeight="SemiBold"
-                           Foreground="#F4F4F5" />
+                           Foreground="{DynamicResource TantifyTextBrush}" />
               </Border>
 
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -197,8 +175,8 @@
                         Width="40"
                         Height="40"
                         CornerRadius="20"
-                        Background="#5C181424"
-                        BorderBrush="#2EFFFFFF"
+                        Background="{DynamicResource TantifyCanvasOverlayPillBgBrush}"
+                        BorderBrush="{DynamicResource TantifyCanvasOverlayPillBorderBrush}"
                         BorderThickness="1"
                         IsVisible="{Binding IsCurrentTrackOnline}"
                         Command="{Binding EnqueueDownloadCurrentCommand}"
@@ -208,7 +186,7 @@
                               Foreground="{DynamicResource TantifyAccentBrush}"
                               IsVisible="{Binding IsCurrentTrackDownloaded}" />
                     <PathIcon Data="{StaticResource IconDownload}" Width="17" Height="17"
-                              Foreground="#FFFFFF"
+                              Foreground="{DynamicResource TantifyTextBrush}"
                               IsVisible="{Binding !IsCurrentTrackDownloaded}" />
                   </Panel>
                 </Button>
@@ -217,8 +195,8 @@
                         Width="42"
                         Height="42"
                         CornerRadius="21"
-                        Background="#5C181424"
-                        BorderBrush="#2EFFFFFF"
+                        Background="{DynamicResource TantifyCanvasOverlayPillBgBrush}"
+                        BorderBrush="{DynamicResource TantifyCanvasOverlayPillBorderBrush}"
                         BorderThickness="1"
                         Command="{Binding ToggleLikeCurrentCommand}"
                         ToolTip.Tip="Favorite">
@@ -227,7 +205,7 @@
                               Foreground="{DynamicResource TantifyAccentBrush}"
                               IsVisible="{Binding IsCurrentTrackLiked}" />
                     <PathIcon Data="{StaticResource IconHeartOutline}" Width="19" Height="19"
-                              Foreground="#FFFFFF"
+                              Foreground="{DynamicResource TantifyTextBrush}"
                               IsVisible="{Binding !IsCurrentTrackLiked}" />
                   </Panel>
                 </Button>
@@ -239,20 +217,29 @@
 
             <!-- Bottom Overlay: Live Lyric Tap + Album Dot + Title + Artist + Seekbar + Transport + Footer -->
             <StackPanel Grid.Row="2" Spacing="8" Margin="0,0,0,4">
-              <!-- Live Synced Lyric Hint (Tap to open Live Lyrics Focus) -->
+              <!-- Live Synced Lyric Hint Pill (Tap to open Live Lyrics Focus) -->
               <Button Classes="flatBtn"
-                      Padding="0,4"
+                      Padding="0"
                       HorizontalAlignment="Left"
                       Background="Transparent"
                       Click="OnMobileTabLyricsClicked"
                       IsVisible="{Binding HasCurrentTrack}">
-                <TextBlock x:Name="ActiveLyricBlock"
-                           Text="{Binding ActiveLyricText}"
-                           FontSize="13"
-                           FontWeight="SemiBold"
-                           Foreground="#CCFFFFFF"
-                           TextTrimming="CharacterEllipsis"
-                           MaxLines="2" />
+                <Border CornerRadius="12"
+                        Padding="10,5"
+                        Background="{DynamicResource TantifyCanvasOverlayPillBgBrush}"
+                        BorderBrush="{DynamicResource TantifyCanvasOverlayPillBorderBrush}"
+                        BorderThickness="1">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconMicrophone}" Width="12" Height="12" Foreground="{DynamicResource TantifyAccentBrush}" />
+                    <TextBlock x:Name="ActiveLyricBlock"
+                               Text="{Binding ActiveLyricText}"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TantifyTextBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               MaxLines="2" />
+                  </StackPanel>
+                </Border>
               </Button>
 
               <!-- Accent Dot + Uppercase Album Name -->
@@ -262,7 +249,7 @@
                            FontSize="11"
                            FontWeight="Bold"
                            LetterSpacing="1.2"
-                           Foreground="#E4E4E7"
+                           Foreground="{DynamicResource TantifySecondaryTextBrush}"
                            TextTrimming="CharacterEllipsis"
                            MaxLines="1" />
               </StackPanel>
@@ -270,14 +257,14 @@
               <!-- Track Title & Artist -->
               <StackPanel Spacing="3">
                 <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='No Track Playing'}"
-                           FontSize="26"
+                           FontSize="25"
                            FontWeight="Black"
-                           Foreground="#FFFFFF"
+                           Foreground="{DynamicResource TantifyTextBrush}"
                            TextTrimming="CharacterEllipsis"
                            MaxLines="1" />
                 <TextBlock Text="{Binding CurrentTrack.ArtistDisplay, FallbackValue=''}"
-                           FontSize="15"
-                           Foreground="#D4D4D8"
+                           FontSize="14.5"
+                           Foreground="{DynamicResource TantifySecondaryTextBrush}"
                            TextTrimming="CharacterEllipsis"
                            MaxLines="1" />
               </StackPanel>
@@ -285,40 +272,45 @@
               <!-- Error Message -->
               <TextBlock Text="{Binding PlayerError}"
                          IsVisible="{Binding PlayerError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                         Foreground="#FFFF6B6B"
+                         Foreground="{DynamicResource TantifyErrorTextBrush}"
                          FontSize="12"
                          TextWrapping="Wrap" />
 
-              <!-- Interactive Seekbar + Timestamps -->
-              <StackPanel Spacing="0" Margin="0,4,0,0">
-                <Slider Classes="playerSeek"
-                        Minimum="0"
-                        Maximum="{Binding DurationSeconds}"
-                        Value="{Binding PositionSeconds}"
-                        PointerPressed="OnSeekSliderPointerPressed"
-                        PointerMoved="OnSeekSliderPointerMoved"
-                        PointerReleased="OnSeekSliderPointerReleased" />
+              <!-- Interactive Seekbar with YouTube-style Preloaded Song Indicator + Timestamps -->
+              <StackPanel Spacing="1" Margin="0,4,0,0">
+                <Grid VerticalAlignment="Center">
+                  <ProgressBar Classes="preloadTrack"
+                               Minimum="0"
+                               Maximum="{Binding DurationSeconds}"
+                               Value="{Binding BufferedSeconds}"
+                               IsHitTestVisible="False" />
+                  <Slider x:Name="NpDesktopSeek"
+                          Classes="playerSeek playerSeekWithBuffer"
+                          Minimum="0"
+                          Maximum="{Binding DurationSeconds}"
+                          Value="{Binding PositionSeconds}" />
+                </Grid>
                 <Grid ColumnDefinitions="*,*">
-                  <TextBlock Grid.Column="0" Text="{Binding PositionText}" FontSize="11.5" Foreground="#A1A1AA" />
-                  <TextBlock Grid.Column="1" Text="{Binding DurationText}" FontSize="11.5" Foreground="#A1A1AA" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="0" Text="{Binding PositionText}" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                  <TextBlock Grid.Column="1" Text="{Binding DurationText}" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TantifyMutedTextBrush}" HorizontalAlignment="Right" />
                 </Grid>
               </StackPanel>
 
               <!-- Transport Controls Row -->
-              <Grid ColumnDefinitions="*,Auto,Auto,Auto,*" VerticalAlignment="Center" Margin="0,6,0,6">
+              <Grid ColumnDefinitions="*,Auto,Auto,Auto,*" VerticalAlignment="Center" Margin="0,4,0,6">
                 <Button Grid.Column="0" Classes="iconBtn" Width="42" Height="42" Padding="0" HorizontalAlignment="Left" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Shuffle">
                   <Panel>
                     <PathIcon Data="{StaticResource IconShuffle}" Width="19" Height="19"
                               Foreground="{DynamicResource TantifyAccentBrush}"
                               IsVisible="{Binding Shuffle}" />
                     <PathIcon Data="{StaticResource IconShuffle}" Width="19" Height="19"
-                              Foreground="#A1A1AA"
+                              Foreground="{DynamicResource TantifyMutedTextBrush}"
                               IsVisible="{Binding !Shuffle}" />
                   </Panel>
                 </Button>
 
                 <Button Grid.Column="1" Classes="iconBtn" Width="48" Height="48" Padding="0" Margin="0,0,16,0" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous">
-                  <PathIcon Data="{StaticResource IconPrev}" Width="22" Height="22" Foreground="#FFFFFF" />
+                  <PathIcon Data="{StaticResource IconPrev}" Width="22" Height="22" Foreground="{DynamicResource TantifyTextBrush}" />
                 </Button>
 
                 <Button Grid.Column="2"
@@ -335,7 +327,7 @@
                 </Button>
 
                 <Button Grid.Column="3" Classes="iconBtn" Width="48" Height="48" Padding="0" Margin="16,0,0,0" Command="{Binding NextCommand}" ToolTip.Tip="Next">
-                  <PathIcon Data="{StaticResource IconNext}" Width="22" Height="22" Foreground="#FFFFFF" />
+                  <PathIcon Data="{StaticResource IconNext}" Width="22" Height="22" Foreground="{DynamicResource TantifyTextBrush}" />
                 </Button>
 
                 <Button Grid.Column="4" Classes="iconBtn" Width="42" Height="42" Padding="0" HorizontalAlignment="Right" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repeat">
@@ -344,7 +336,7 @@
                               Foreground="{DynamicResource TantifyAccentBrush}"
                               IsVisible="{Binding IsRepeatActive}" />
                     <PathIcon Data="{StaticResource IconRepeat}" Width="19" Height="19"
-                              Foreground="#A1A1AA"
+                              Foreground="{DynamicResource TantifyMutedTextBrush}"
                               IsVisible="{Binding !IsRepeatActive}" />
                     <Border Background="{DynamicResource TantifyAccentBrush}"
                             Width="13"
@@ -365,39 +357,54 @@
                 </Button>
               </Grid>
 
-              <!-- Bottom Footer Actions (Quality / Stream | Lyrics | Up Next) -->
-              <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2,0,0" VerticalAlignment="Center">
-                <ComboBox Grid.Column="0"
-                          ItemsSource="{Binding AvailableStreamOptions}"
-                          SelectedItem="{Binding SelectedStreamOption}"
-                          IsVisible="{Binding HasStreamOptions}"
-                          Background="Transparent"
-                          BorderThickness="0"
-                          Padding="4,2"
-                          MinHeight="28"
-                          MaxWidth="130"
-                          Foreground="#B4ACC9">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="models:AudioStreamOption">
-                      <TextBlock Text="{Binding CompactLabel}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
+              <!-- Bottom Footer Actions (Quality / Stream | Lyrics | Up Next | Effects) -->
+              <Border CornerRadius="14"
+                      Padding="8,5"
+                      Background="{DynamicResource TantifyEffectsCardBgBrush}"
+                      BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}"
+                      BorderThickness="1">
+                <Grid ColumnDefinitions="Auto,*,*,*" VerticalAlignment="Center">
+                  <ComboBox Grid.Column="0"
+                            ItemsSource="{Binding AvailableStreamOptions}"
+                            SelectedItem="{Binding SelectedStreamOption}"
+                            IsVisible="{Binding HasStreamOptions}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Padding="4,2"
+                            MinHeight="28"
+                            MaxWidth="105"
+                            Foreground="{DynamicResource TantifySecondaryTextBrush}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="models:AudioStreamOption">
+                        <TextBlock Text="{Binding CompactLabel}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
 
-                <Button Grid.Column="1" Classes="flatBtn" HorizontalAlignment="Center" Padding="10,4" Click="OnMobileTabLyricsClicked">
-                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <PathIcon Data="{StaticResource IconMicrophone}" Width="14" Height="14" Foreground="#D4D4D8" />
-                    <TextBlock Text="Lyrics" FontSize="12.5" FontWeight="SemiBold" Foreground="#D4D4D8" />
-                  </StackPanel>
-                </Button>
+                  <Button Grid.Column="1" Classes="flatBtn" HorizontalAlignment="Center" Padding="6,4" Click="OnMobileTabLyricsClicked">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                      <PathIcon Data="{StaticResource IconMicrophone}" Width="13" Height="13" Foreground="{DynamicResource TantifySecondaryTextBrush}" />
+                      <TextBlock Text="Lyrics" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TantifySecondaryTextBrush}" />
+                    </StackPanel>
+                  </Button>
 
-                <Button Grid.Column="2" Classes="flatBtn" HorizontalAlignment="Right" Padding="6,4" Click="OnMobileTabQueueClicked">
-                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <PathIcon Data="{StaticResource IconQueue}" Width="14" Height="14" Foreground="#D4D4D8" />
-                    <TextBlock Text="Up Next" FontSize="12.5" FontWeight="SemiBold" Foreground="#D4D4D8" />
-                  </StackPanel>
-                </Button>
-              </Grid>
+                  <Button Grid.Column="2" Classes="flatBtn" HorizontalAlignment="Center" Padding="6,4" Click="OnMobileTabQueueClicked">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                      <PathIcon Data="{StaticResource IconQueue}" Width="13" Height="13" Foreground="{DynamicResource TantifySecondaryTextBrush}" />
+                      <TextBlock Text="Up Next" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TantifySecondaryTextBrush}" />
+                    </StackPanel>
+                  </Button>
+
+                  <Button Grid.Column="3" Classes="flatBtn" HorizontalAlignment="Right" Padding="6,4" Click="OnMobileTabEffectsClicked" ToolTip.Tip="Reverb, Speed &amp; Equalizer">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                      <PathIcon Data="{StaticResource IconEqualizer}" Width="13" Height="13" Foreground="{DynamicResource TantifyAccentBrush}" IsVisible="{Binding IsAnyAudioEffectActive}" />
+                      <PathIcon Data="{StaticResource IconEqualizer}" Width="13" Height="13" Foreground="{DynamicResource TantifySecondaryTextBrush}" IsVisible="{Binding !IsAnyAudioEffectActive}" />
+                      <TextBlock Text="Effects" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TantifyAccentBrush}" IsVisible="{Binding IsAnyAudioEffectActive}" />
+                      <TextBlock Text="Effects" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TantifySecondaryTextBrush}" IsVisible="{Binding !IsAnyAudioEffectActive}" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </Border>
             </StackPanel>
           </Grid>
 
@@ -432,8 +439,18 @@
                 </Button>
               </Grid>
               <StackPanel Grid.Row="2" Spacing="2" Margin="0,0,0,8">
-                <Slider Classes="playerSeek" Minimum="0" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds}"
-                        PointerPressed="OnSeekSliderPointerPressed" PointerMoved="OnSeekSliderPointerMoved" PointerReleased="OnSeekSliderPointerReleased" />
+                <Grid VerticalAlignment="Center">
+                  <ProgressBar Classes="preloadTrack"
+                               Minimum="0"
+                               Maximum="{Binding DurationSeconds}"
+                               Value="{Binding BufferedSeconds}"
+                               IsHitTestVisible="False" />
+                  <Slider x:Name="NpMobilePlayerSeek"
+                          Classes="playerSeek playerSeekWithBuffer"
+                          Minimum="0"
+                          Maximum="{Binding DurationSeconds}"
+                          Value="{Binding PositionSeconds}" />
+                </Grid>
                 <Grid ColumnDefinitions="*,*">
                   <TextBlock Grid.Column="0" Text="{Binding PositionText}" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                   <TextBlock Grid.Column="1" Text="{Binding DurationText}" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" HorizontalAlignment="Right" />
@@ -485,24 +502,24 @@
           <!-- Compact Floating Header Card -->
           <Border Grid.Row="0"
                   CornerRadius="16"
-                  Background="#1FFFFFFF"
-                  BorderBrush="#24FFFFFF"
+                  Background="{DynamicResource TantifyEffectsCardBgBrush}"
+                  BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}"
                   BorderThickness="1"
                   Padding="10,10"
                   Margin="0,2,0,12">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
               <Button Grid.Column="0" Classes="flatBtn" Padding="0" Click="OnMobileTabSongClicked" ToolTip.Tip="Back to Canvas Mode">
-                <Border Width="44" Height="44" CornerRadius="9" ClipToBounds="True" Background="#28FFFFFF">
+                <Border Width="44" Height="44" CornerRadius="9" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
                   <Panel>
-                    <PathIcon Data="{StaticResource IconMusicNote}" Width="18" Height="18" Foreground="#B4ACC9" />
+                    <PathIcon Data="{StaticResource IconMusicNote}" Width="18" Height="18" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                     <Image Stretch="UniformToFill" svc:ArtworkLoader.HighRes="True" svc:ArtworkLoader.Track="{Binding CurrentTrack}" />
                   </Panel>
                 </Border>
               </Button>
               <Button Grid.Column="1" Classes="flatBtn" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnMobileTabSongClicked">
                 <StackPanel VerticalAlignment="Center" Spacing="2">
-                  <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='No Track'}" FontWeight="Bold" FontSize="14.5" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                  <TextBlock Text="{Binding CurrentTrack.ArtistDisplay, FallbackValue=''}" FontSize="12" Foreground="#C4BDD6" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                  <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='No Track'}" FontWeight="Bold" FontSize="14.5" Foreground="{DynamicResource TantifyTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                  <TextBlock Text="{Binding CurrentTrack.ArtistDisplay, FallbackValue=''}" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
                 </StackPanel>
               </Button>
               <Button Grid.Column="2" Classes="iconBtn" Width="36" Height="36" CornerRadius="18" Command="{Binding ToggleLikeCurrentCommand}" ToolTip.Tip="Favorite">
@@ -511,12 +528,12 @@
                             Foreground="{DynamicResource TantifyAccentBrush}"
                             IsVisible="{Binding IsCurrentTrackLiked}" />
                   <PathIcon Data="{StaticResource IconHeartOutline}" Width="18" Height="18"
-                            Foreground="#C4BDD6"
+                            Foreground="{DynamicResource TantifyMutedTextBrush}"
                             IsVisible="{Binding !IsCurrentTrackLiked}" />
                 </Panel>
               </Button>
               <Button Grid.Column="3" Classes="iconBtn" Width="34" Height="34" CornerRadius="17" Click="OnMobileTabSongClicked" ToolTip.Tip="Back to Artwork">
-                <PathIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" Foreground="#D4D4D8" />
+                <PathIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" Foreground="{DynamicResource TantifyTextBrush}" />
               </Button>
             </Grid>
           </Border>
@@ -531,7 +548,7 @@
               <TextBlock Text="{Binding LyricsStatus}"
                          IsVisible="{Binding LyricsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                          FontSize="15"
-                         Foreground="#9E95B3"
+                         Foreground="{DynamicResource TantifyMutedTextBrush}"
                          TextWrapping="Wrap" />
 
               <!-- Synced Lines -->
@@ -560,28 +577,33 @@
                          LineHeight="28"
                          FontSize="16"
                          FontWeight="SemiBold"
-                         Foreground="#E4E4E7" />
+                         Foreground="{DynamicResource TantifyTextBrush}" />
             </StackPanel>
           </ScrollViewer>
 
           <!-- Bottom Compact Transport Bar + Navigation -->
           <StackPanel Grid.Row="2" Spacing="4" Margin="0,8,0,0">
-            <Slider Classes="playerSeek"
-                    Minimum="0"
-                    Maximum="{Binding DurationSeconds}"
-                    Value="{Binding PositionSeconds}"
-                    PointerPressed="OnSeekSliderPointerPressed"
-                    PointerMoved="OnSeekSliderPointerMoved"
-                    PointerReleased="OnSeekSliderPointerReleased" />
+            <Grid VerticalAlignment="Center">
+              <ProgressBar Classes="preloadTrack"
+                           Minimum="0"
+                           Maximum="{Binding DurationSeconds}"
+                           Value="{Binding BufferedSeconds}"
+                           IsHitTestVisible="False" />
+              <Slider x:Name="NpMobileLyricsSeek"
+                      Classes="playerSeek playerSeekWithBuffer"
+                      Minimum="0"
+                      Maximum="{Binding DurationSeconds}"
+                      Value="{Binding PositionSeconds}" />
+            </Grid>
             <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,-2,0,4">
-              <TextBlock Grid.Column="0" Text="{Binding PositionText}" FontSize="11.5" Foreground="#9E95B3" />
-              <TextBlock Grid.Column="1" Text="SYNCED LYRICS" FontSize="10.5" FontWeight="Bold" LetterSpacing="1.6" Foreground="#9E95B3" HorizontalAlignment="Center" />
-              <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="11.5" Foreground="#9E95B3" />
+              <TextBlock Grid.Column="0" Text="{Binding PositionText}" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+              <TextBlock Grid.Column="1" Text="SYNCED LYRICS" FontSize="10.5" FontWeight="Bold" LetterSpacing="1.6" Foreground="{DynamicResource TantifyMutedTextBrush}" HorizontalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
             </Grid>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="28" Margin="0,2,0,6">
               <Button Classes="iconBtn" Width="42" Height="42" Padding="0" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous">
-                <PathIcon Data="{StaticResource IconPrev}" Width="20" Height="20" Foreground="#FFFFFF" />
+                <PathIcon Data="{StaticResource IconPrev}" Width="20" Height="20" Foreground="{DynamicResource TantifyTextBrush}" />
               </Button>
               <Button Classes="accent circlePlay"
                       Width="56"
@@ -595,28 +617,34 @@
                 </Panel>
               </Button>
               <Button Classes="iconBtn" Width="42" Height="42" Padding="0" Command="{Binding NextCommand}" ToolTip.Tip="Next">
-                <PathIcon Data="{StaticResource IconNext}" Width="20" Height="20" Foreground="#FFFFFF" />
+                <PathIcon Data="{StaticResource IconNext}" Width="20" Height="20" Foreground="{DynamicResource TantifyTextBrush}" />
               </Button>
             </StackPanel>
 
             <!-- Footer Switcher -->
-            <Grid ColumnDefinitions="*,*,*" Margin="0,2,0,0">
-              <Button Grid.Column="0" Classes="flatBtn" HorizontalAlignment="Left" Padding="6,4" Click="OnMobileTabSongClicked">
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <PathIcon Data="{StaticResource IconMusicNote}" Width="13" Height="13" Foreground="#A1A1AA" />
-                  <TextBlock Text="Canvas" FontSize="12" Foreground="#A1A1AA" />
+            <Grid ColumnDefinitions="*,*,*,*" Margin="0,2,0,0">
+              <Button Grid.Column="0" Classes="flatBtn" HorizontalAlignment="Left" Padding="4,4" Click="OnMobileTabSongClicked">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <PathIcon Data="{StaticResource IconMusicNote}" Width="13" Height="13" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                  <TextBlock Text="Player" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                 </StackPanel>
               </Button>
-              <Button Grid.Column="1" Classes="flatBtn" HorizontalAlignment="Center" Padding="6,4" Click="OnMobileTabLyricsClicked">
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Grid.Column="1" Classes="flatBtn" HorizontalAlignment="Center" Padding="4,4" Click="OnMobileTabLyricsClicked">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                   <PathIcon Data="{StaticResource IconMicrophone}" Width="13" Height="13" Foreground="{DynamicResource TantifyAccentBrush}" />
-                  <TextBlock Text="Lyrics" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TantifyAccentBrush}" />
+                  <TextBlock Text="Lyrics" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TantifyAccentBrush}" />
                 </StackPanel>
               </Button>
-              <Button Grid.Column="2" Classes="flatBtn" HorizontalAlignment="Right" Padding="6,4" Click="OnMobileTabQueueClicked">
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <PathIcon Data="{StaticResource IconQueue}" Width="13" Height="13" Foreground="#A1A1AA" />
-                  <TextBlock Text="Up Next" FontSize="12" Foreground="#A1A1AA" />
+              <Button Grid.Column="2" Classes="flatBtn" HorizontalAlignment="Center" Padding="4,4" Click="OnMobileTabQueueClicked">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <PathIcon Data="{StaticResource IconQueue}" Width="13" Height="13" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                  <TextBlock Text="Up Next" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="3" Classes="flatBtn" HorizontalAlignment="Right" Padding="4,4" Click="OnMobileTabEffectsClicked">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <PathIcon Data="{StaticResource IconEqualizer}" Width="13" Height="13" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                  <TextBlock Text="Effects" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                 </StackPanel>
               </Button>
             </Grid>
@@ -633,10 +661,10 @@
               Margin="16,14,16,12"
               IsVisible="{Binding IsMobileQueueActive}">
           <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12" VerticalAlignment="Center">
-            <Button Grid.Column="0" Classes="iconBtn" Width="38" Height="38" CornerRadius="19" Background="#28FFFFFF" Click="OnMobileTabSongClicked">
-              <PathIcon Data="{StaticResource IconBack}" Width="15" Height="15" Foreground="#FFFFFF" />
+            <Button Grid.Column="0" Classes="iconBtn" Width="38" Height="38" CornerRadius="19" Background="{DynamicResource TantifyEffectsCardBgBrush}" BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}" BorderThickness="1" Click="OnMobileTabSongClicked">
+              <PathIcon Data="{StaticResource IconBack}" Width="15" Height="15" Foreground="{DynamicResource TantifyTextBrush}" />
             </Button>
-            <TextBlock Grid.Column="1" Text="UP NEXT QUEUE" FontSize="12.5" FontWeight="Bold" LetterSpacing="1.3" HorizontalAlignment="Center" Foreground="#E4E4E7" />
+            <TextBlock Grid.Column="1" Text="UP NEXT QUEUE" FontSize="12.5" FontWeight="Bold" LetterSpacing="1.3" HorizontalAlignment="Center" Foreground="{DynamicResource TantifySecondaryTextBrush}" />
             <Border Grid.Column="2" Width="38" />
           </Grid>
 
@@ -644,22 +672,22 @@
             <ItemsControl ItemsSource="{Binding QueueItems}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:TrackItemViewModel">
-                  <Border Classes="card" Background="#1AFFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="10" Padding="8,7" Margin="0,0,0,6">
+                  <Border Classes="card" Background="{DynamicResource TantifyEffectsCardBgBrush}" BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8,7" Margin="0,0,0,6">
                     <Grid ColumnDefinitions="40,*,32" ColumnSpacing="10">
-                      <Border Grid.Column="0" Width="40" Height="40" CornerRadius="6" ClipToBounds="True" Background="#26FFFFFF">
+                      <Border Grid.Column="0" Width="40" Height="40" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
                         <Panel>
-                          <PathIcon Data="{StaticResource IconMusicNote}" Width="15" Height="15" Foreground="#A1A1AA" />
+                          <PathIcon Data="{StaticResource IconMusicNote}" Width="15" Height="15" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                           <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding Track}" />
                         </Panel>
                       </Border>
                       <Button Grid.Column="1" Classes="flatBtn" Click="OnJumpQueueClicked" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                         <StackPanel VerticalAlignment="Center" Spacing="2">
-                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                          <TextBlock Text="{Binding ArtistDisplay}" FontSize="11" Foreground="#C4BDD6" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TantifyTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                          <TextBlock Text="{Binding ArtistDisplay}" FontSize="11" Foreground="{DynamicResource TantifyMutedTextBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
                         </StackPanel>
                       </Button>
                       <Button Grid.Column="2" Classes="iconBtn" Width="32" Height="32" Click="OnRemoveQueueClicked" ToolTip.Tip="Remove from Queue">
-                        <PathIcon Data="{StaticResource IconWinClose}" Width="11" Height="11" Foreground="#C4BDD6" />
+                        <PathIcon Data="{StaticResource IconWinClose}" Width="11" Height="11" Foreground="{DynamicResource TantifyMutedTextBrush}" />
                       </Button>
                     </Grid>
                   </Border>
@@ -668,30 +696,87 @@
             </ItemsControl>
           </ScrollViewer>
 
-          <Grid Grid.Row="2" ColumnDefinitions="*,*,*" Margin="0,10,0,0">
-            <Button Grid.Column="0" Classes="flatBtn" HorizontalAlignment="Left" Padding="6,4" Click="OnMobileTabSongClicked">
-              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <PathIcon Data="{StaticResource IconMusicNote}" Width="13" Height="13" Foreground="#A1A1AA" />
-                <TextBlock Text="Canvas" FontSize="12" Foreground="#A1A1AA" />
+          <Grid Grid.Row="2" ColumnDefinitions="*,*,*,*" Margin="0,10,0,0">
+            <Button Grid.Column="0" Classes="flatBtn" HorizontalAlignment="Left" Padding="4,4" Click="OnMobileTabSongClicked">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource IconMusicNote}" Width="13" Height="13" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                <TextBlock Text="Player" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
               </StackPanel>
             </Button>
-            <Button Grid.Column="1" Classes="flatBtn" HorizontalAlignment="Center" Padding="6,4" Click="OnMobileTabLyricsClicked">
-              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <PathIcon Data="{StaticResource IconMicrophone}" Width="13" Height="13" Foreground="#A1A1AA" />
-                <TextBlock Text="Lyrics" FontSize="12" Foreground="#A1A1AA" />
+            <Button Grid.Column="1" Classes="flatBtn" HorizontalAlignment="Center" Padding="4,4" Click="OnMobileTabLyricsClicked">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource IconMicrophone}" Width="13" Height="13" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                <TextBlock Text="Lyrics" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
               </StackPanel>
             </Button>
-            <Button Grid.Column="2" Classes="flatBtn" HorizontalAlignment="Right" Padding="6,4" Click="OnMobileTabQueueClicked">
-              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Grid.Column="2" Classes="flatBtn" HorizontalAlignment="Center" Padding="4,4" Click="OnMobileTabQueueClicked">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                 <PathIcon Data="{StaticResource IconQueue}" Width="13" Height="13" Foreground="{DynamicResource TantifyAccentBrush}" />
-                <TextBlock Text="Up Next" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TantifyAccentBrush}" />
+                <TextBlock Text="Up Next" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TantifyAccentBrush}" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="3" Classes="flatBtn" HorizontalAlignment="Right" Padding="4,4" Click="OnMobileTabEffectsClicked">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource IconEqualizer}" Width="13" Height="13" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                <TextBlock Text="Effects" FontSize="11.5" Foreground="{DynamicResource TantifyMutedTextBrush}" />
               </StackPanel>
             </Button>
           </Grid>
         </Grid>
 
         <!-- ================================================================== -->
-        <!-- DESKTOP RIGHT COLUMN: LYRICS & QUEUE CANVAS                        -->
+        <!-- PANE D: MOBILE SOUND EFFECTS & EQUALIZER (Tab 3)                   -->
+        <!-- ================================================================== -->
+        <Grid x:Name="NpEffectsPane"
+              Grid.Column="0"
+              Grid.ColumnSpan="2"
+              RowDefinitions="Auto,*,Auto"
+              Margin="12,12,12,10"
+              IsVisible="{Binding IsMobileEffectsActive}">
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10" VerticalAlignment="Center">
+            <Button Grid.Column="0" Classes="iconBtn" Width="42" Height="42" CornerRadius="21" Background="{DynamicResource TantifyEffectsCardBgBrush}" BorderBrush="{DynamicResource TantifyEffectsCardBorderBrush}" BorderThickness="1" Click="OnMobileTabSongClicked">
+              <PathIcon Data="{StaticResource IconBack}" Width="16" Height="16" Foreground="{DynamicResource TantifyTextBrush}" />
+            </Button>
+            <TextBlock Grid.Column="1" Text="SOUND FX &amp; 3D" FontSize="13" FontWeight="Bold" LetterSpacing="1.3" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TantifySecondaryTextBrush}" />
+            <Button Grid.Column="2" Classes="pill fxTouch" Command="{Binding ResetAudioEffectsCommand}">
+              <TextBlock Text="Reset" FontSize="12" />
+            </Button>
+          </Grid>
+
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,2,0,18">
+            <ctrl:AudioEffectsPanel />
+          </ScrollViewer>
+
+          <Grid Grid.Row="2" ColumnDefinitions="*,*,*,*" Margin="0,6,0,0">
+            <Button Grid.Column="0" Classes="flatBtn" HorizontalAlignment="Stretch" MinHeight="42" Padding="4,8" Click="OnMobileTabSongClicked">
+              <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource IconMusicNote}" Width="14" Height="14" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                <TextBlock Text="Player" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="1" Classes="flatBtn" HorizontalAlignment="Stretch" MinHeight="42" Padding="4,8" Click="OnMobileTabLyricsClicked">
+              <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource IconMicrophone}" Width="14" Height="14" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                <TextBlock Text="Lyrics" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Classes="flatBtn" HorizontalAlignment="Stretch" MinHeight="42" Padding="4,8" Click="OnMobileTabQueueClicked">
+              <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource IconQueue}" Width="14" Height="14" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                <TextBlock Text="Up Next" FontSize="12" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="3" Classes="flatBtn" HorizontalAlignment="Stretch" MinHeight="42" Padding="4,8" Click="OnMobileTabEffectsClicked">
+              <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <PathIcon Data="{StaticResource IconEqualizer}" Width="14" Height="14" Foreground="{DynamicResource TantifyAccentBrush}" />
+                <TextBlock Text="Effects" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TantifyAccentBrush}" />
+              </StackPanel>
+            </Button>
+          </Grid>
+        </Grid>
+
+        <!-- ================================================================== -->
+        <!-- DESKTOP RIGHT COLUMN: LYRICS, UP NEXT QUEUE & EQUALIZER            -->
         <!-- ================================================================== -->
         <Border Grid.Column="1"
                 CornerRadius="14"
@@ -708,7 +793,7 @@
             </Transitions>
           </Border.Transitions>
           <Grid RowDefinitions="Auto,*">
-            <Grid Grid.Row="0" ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,0,0,16">
+            <Grid Grid.Row="0" ColumnDefinitions="*,*,*" ColumnSpacing="8" Margin="0,0,0,16">
               <Button Grid.Column="0" Classes="pill" Classes.active="{Binding ShowLyricsTab}" Click="OnLyricsTabClicked">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
                   <PathIcon Data="{StaticResource IconMicrophone}" Width="14" Height="14" />
@@ -718,7 +803,13 @@
               <Button Grid.Column="1" Classes="pill" Classes.active="{Binding ShowQueueTab}" Click="OnQueueTabClicked">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
                   <PathIcon Data="{StaticResource IconQueue}" Width="14" Height="14" />
-                  <TextBlock Text="Up Next Queue" FontWeight="Bold" />
+                  <TextBlock Text="Up Next" FontWeight="Bold" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2" Classes="pill" Classes.active="{Binding ShowEqualizerTab}" Click="OnEffectsTabClicked">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                  <PathIcon Data="{StaticResource IconEqualizer}" Width="14" Height="14" />
+                  <TextBlock Text="Equalizer" FontWeight="Bold" />
                 </StackPanel>
               </Button>
             </Grid>
@@ -783,6 +874,10 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="DesktopEffectsPane" Grid.Row="1" IsVisible="{Binding ShowEqualizerTab}" VerticalScrollBarVisibility="Auto" Padding="4">
+              <ctrl:AudioEffectsPanel />
             </ScrollViewer>
           </Grid>
         </Border>

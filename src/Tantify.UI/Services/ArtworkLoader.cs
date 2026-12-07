@@ -21,6 +21,8 @@ public static class ArtworkLoader
     private static readonly ConcurrentDictionary<string, AmbientArtworkTheme> AmbientCache = new();
     private static readonly ConcurrentQueue<string> AmbientCacheKeys = new();
     private static readonly ConcurrentDictionary<string, Task<Bitmap?>> InFlight = new();
+    private static readonly SemaphoreSlim DecodeConcurrency = new(OperatingSystem.IsAndroid() ? 4 : 8, OperatingSystem.IsAndroid() ? 4 : 8);
+    private static readonly object HighResLock = new();
     private const int MaxCacheEntries = 55;
     private const int MaxAmbientCacheEntries = 24;
     private static readonly LocalLibraryService LocalLib = new();
@@ -45,109 +47,137 @@ public static class ArtworkLoader
 
     private static async void OnTrackChanged(Image image, AvaloniaPropertyChangedEventArgs args)
     {
-        var track = args.NewValue as TantifyTrack;
-        if (track is null)
-        {
-            image.Source = null;
-            return;
-        }
-
-        var key = !string.IsNullOrWhiteSpace(track.ArtworkUrl)
-            ? track.ArtworkUrl
-            : track.LocalPath;
-
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            image.Source = null;
-            return;
-        }
-
-        var isHighRes = GetHighRes(image);
-        if (isHighRes)
-        {
-            if (_lastHighResKey == key && _lastHighResBitmap is not null)
-            {
-                image.Source = _lastHighResBitmap;
-                return;
-            }
-            if (Cache.TryGetValue(key, out var preview))
-            {
-                image.Source = preview;
-            }
-
-            var hi = await LoadBitmapAsync(track, decodeWidth: 600);
-            if (hi is not null)
-            {
-                _lastHighResKey = key;
-                _lastHighResBitmap = hi;
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    if (ReferenceEquals(GetTrack(image), track))
-                        image.Source = hi;
-                });
-            }
-            return;
-        }
-
-        // Fast synchronous cache hit
-        if (Cache.TryGetValue(key, out var cached))
-        {
-            image.Source = cached;
-            return;
-        }
-
-        // Asynchronously load & decode (with in-flight request deduplication)
-        Bitmap? loaded = null;
         try
         {
-            var task = InFlight.GetOrAdd(key, _ => LoadBitmapAsync(track, decodeWidth: 180));
-            loaded = await task;
+            var track = args.NewValue as TantifyTrack;
+            if (track is null)
+            {
+                image.Source = null;
+                return;
+            }
+
+            var key = !string.IsNullOrWhiteSpace(track.ArtworkUrl)
+                ? track.ArtworkUrl
+                : track.LocalPath;
+
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                image.Source = null;
+                return;
+            }
+
+            var isHighRes = GetHighRes(image);
+            if (isHighRes)
+            {
+                Bitmap? cachedHighRes = null;
+                lock (HighResLock)
+                {
+                    if (_lastHighResKey == key)
+                        cachedHighRes = _lastHighResBitmap;
+                }
+
+                if (cachedHighRes is not null)
+                {
+                    image.Source = cachedHighRes;
+                    return;
+                }
+
+                if (Cache.TryGetValue(key, out var preview))
+                {
+                    image.Source = preview;
+                }
+
+                var hi = await LoadBitmapAsync(track, decodeWidth: 600);
+                if (hi is not null)
+                {
+                    lock (HighResLock)
+                    {
+                        _lastHighResKey = key;
+                        _lastHighResBitmap = hi;
+                    }
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        if (ReferenceEquals(GetTrack(image), track))
+                            image.Source = hi;
+                    });
+                }
+                return;
+            }
+
+            // Fast synchronous cache hit
+            if (Cache.TryGetValue(key, out var cached))
+            {
+                image.Source = cached;
+                return;
+            }
+
+            // Asynchronously load & decode (throttled + deduplicated across concurrent feed cards)
+            var loaded = await GetOrLoadThumbnailAsync(track, key);
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (ReferenceEquals(GetTrack(image), track))
+                {
+                    image.Source = loaded;
+                }
+            });
         }
         catch
         {
-            loaded = null;
+            // Never allow an unhandled exception to escape async void on Android UI thread
+        }
+    }
+
+    private static async Task<Bitmap?> GetOrLoadThumbnailAsync(TantifyTrack track, string key)
+    {
+        if (Cache.TryGetValue(key, out var hit))
+            return hit;
+
+        var task = InFlight.GetOrAdd(key, _ => FetchAndCacheThumbnailAsync(track, key));
+        try
+        {
+            return await task;
+        }
+        catch
+        {
+            return null;
         }
         finally
         {
-            InFlight.TryRemove(key, out _);
+            InFlight.TryRemove(new KeyValuePair<string, Task<Bitmap?>>(key, task));
         }
+    }
 
-        if (loaded is not null)
+    private static async Task<Bitmap?> FetchAndCacheThumbnailAsync(TantifyTrack track, string key)
+    {
+        var loaded = await LoadBitmapAsync(track, decodeWidth: 180);
+        if (loaded is not null && Cache.TryAdd(key, loaded))
         {
-            if (Cache.TryAdd(key, loaded))
-            {
-                CacheKeys.Enqueue(key);
+            CacheKeys.Enqueue(key);
 
-                // Evict oldest keys from cache when capacity exceeded.
-                // NOTE: Do NOT call loaded.Dispose() or oldBmp.Dispose() here!
-                // Calling Dispose() on a Bitmap that is currently rendered by an Image
-                // control in Avalonia causes an immediate ObjectDisposedException crash.
-                // Removing it from Cache allows .NET GC to finalize it safely once no longer displayed.
-                while (CacheKeys.Count > MaxCacheEntries && CacheKeys.TryDequeue(out var oldKey))
-                {
-                    Cache.TryRemove(oldKey, out _);
-                }
+            // Evict oldest keys from cache when capacity exceeded without disposing
+            // active bitmaps referenced by Image controls (GC finalizes safely).
+            while (CacheKeys.Count > MaxCacheEntries && CacheKeys.TryDequeue(out var oldKey))
+            {
+                Cache.TryRemove(oldKey, out _);
             }
         }
-
-        await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            if (ReferenceEquals(GetTrack(image), track))
-            {
-                image.Source = loaded;
-            }
-        });
+        return loaded;
     }
 
     private static async Task<Bitmap?> LoadBitmapAsync(TantifyTrack track, int decodeWidth = 180)
     {
+        await DecodeConcurrency.WaitAsync();
         try
         {
             if (!string.IsNullOrWhiteSpace(track.ArtworkUrl))
             {
                 var bytes = await Http.GetByteArrayAsync(track.ArtworkUrl);
-                await using var ms = new MemoryStream(bytes);
-                return Bitmap.DecodeToWidth(ms, decodeWidth, BitmapInterpolationMode.MediumQuality);
+                if (bytes is { Length: > 0 })
+                {
+                    await using var ms = new MemoryStream(bytes);
+                    return Bitmap.DecodeToWidth(ms, decodeWidth, BitmapInterpolationMode.MediumQuality);
+                }
             }
 
             if (!string.IsNullOrWhiteSpace(track.LocalPath))
@@ -163,6 +193,10 @@ public static class ArtworkLoader
         catch
         {
             // Network failure, 404, or invalid image stream
+        }
+        finally
+        {
+            DecodeConcurrency.Release();
         }
 
         return null;

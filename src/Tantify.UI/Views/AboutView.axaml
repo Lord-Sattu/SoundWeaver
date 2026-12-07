@@ -1,0 +1,178 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tantify.UI.ViewModels"
+             x:Class="Tantify.UI.Views.AboutView"
+             x:DataType="vm:MainViewModel">
+  <StackPanel Spacing="18" MaxWidth="820" Margin="0,2,0,32">
+    <!-- Header Row -->
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,4,0,2">
+      <Button Grid.Column="0"
+              Classes="pill"
+              Padding="12,7"
+              IsVisible="{Binding IsCompactLayout}"
+              Click="OnBackToSettingsClicked">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <PathIcon Data="{StaticResource IconBack}" Width="14" Height="14" />
+          <TextBlock Text="Settings" FontSize="12.5" />
+        </StackPanel>
+      </Button>
+      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+        <TextBlock Text="About Developer" FontSize="24" FontWeight="Black" />
+        <TextBlock Text="App info, developer profile, open-source repository &amp; audio stack"
+                   Foreground="{DynamicResource TantifyMutedTextBrush}"
+                   FontSize="12.5"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Grid>
+
+    <!-- App Identity Banner Card -->
+    <Border Classes="card" Padding="22">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
+        <Border Grid.Column="0"
+                Width="74"
+                Height="74"
+                CornerRadius="{Binding TitleIconCornerRadius}"
+                ClipToBounds="True"
+                VerticalAlignment="Center"
+                Background="{DynamicResource TantifyElevatedBrush}">
+          <Panel>
+            <Image Source="avares://Tantify.UI/Assets/icon_rounded.png" Stretch="UniformToFill" IsVisible="{Binding IsRoundedOrAdaptiveIcon}" />
+            <Image Source="avares://Tantify.UI/Assets/icon_circle.png" Stretch="UniformToFill" IsVisible="{Binding IsCircleIcon}" />
+            <Image Source="avares://Tantify.UI/Assets/icon_square.png" Stretch="UniformToFill" IsVisible="{Binding IsSquareIcon}" />
+          </Panel>
+        </Border>
+
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <TextBlock Text="SoundWeaver" FontSize="22" FontWeight="Black" VerticalAlignment="Center" />
+            <Border Background="{DynamicResource TantifyAccentSoftBrush}"
+                    CornerRadius="10"
+                    Padding="10,4"
+                    VerticalAlignment="Center">
+              <TextBlock Text="{Binding AppVersionText}"
+                         FontSize="11.5"
+                         FontWeight="Bold"
+                         Foreground="{DynamicResource TantifyAccentBrush}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Text="Keyless, ad-free cross-platform music streaming &amp; offline player with real-time 3D binaural spatial DSP."
+                     FontSize="13"
+                     Foreground="{DynamicResource TantifySecondaryTextBrush}"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Developer & GitHub Repository -->
+    <TextBlock Text="Developer"
+               FontSize="15"
+               FontWeight="Bold"
+               Foreground="{DynamicResource TantifyAccentBrush}" />
+    <Border Classes="card" Padding="20">
+      <StackPanel Spacing="16">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+          <Border Grid.Column="0"
+                  Width="52"
+                  Height="52"
+                  CornerRadius="26"
+                  Background="{DynamicResource TantifyAccentSoftBrush}"
+                  BorderBrush="{DynamicResource TantifyAccentGlowBrush}"
+                  BorderThickness="1.2">
+            <PathIcon Data="{StaticResource IconPerson}"
+                      Width="24"
+                      Height="24"
+                      Foreground="{DynamicResource TantifyAccentBrush}" />
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+            <TextBlock Text="{Binding DeveloperName}" FontSize="18" FontWeight="Bold" />
+            <TextBlock Text="Creator &amp; Lead Developer • Windows &amp; Android"
+                       FontSize="12.5"
+                       Foreground="{DynamicResource TantifyMutedTextBrush}" />
+          </StackPanel>
+        </Grid>
+
+        <TextBlock Text="Designed and engineered for pure, distraction-free music playback — combining clean UI craft, zero-latency DSP effects, and reliable offline listening across Desktop and Android."
+                   FontSize="13"
+                   LineHeight="20"
+                   Foreground="{DynamicResource TantifySecondaryTextBrush}"
+                   TextWrapping="Wrap" />
+
+        <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
+
+        <!-- GitHub Repository Row -->
+        <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+          <StackPanel Grid.Row="0" Spacing="3">
+            <TextBlock Text="Official GitHub Repository" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding DeveloperGitHubUrl}"
+                       FontSize="12.5"
+                       Foreground="{DynamicResource TantifyAccentBrush}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+
+          <WrapPanel Grid.Row="1" Orientation="Horizontal">
+            <Button Classes="accent"
+                    Padding="16,9"
+                    CornerRadius="18"
+                    Margin="0,0,10,6"
+                    Click="OnOpenGitHubClicked">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource IconGithub}" Width="15" Height="15" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+                <TextBlock Text="Open GitHub Repo" FontSize="12.5" FontWeight="Bold" />
+                <PathIcon Data="{StaticResource IconExternal}" Width="12" Height="12" Foreground="{DynamicResource TantifyAccentOnBrush}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="pill"
+                    Padding="14,9"
+                    Margin="0,0,10,6"
+                    Click="OnCopyGitHubClicked">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" />
+                <TextBlock Text="Copy Repository Link" FontSize="12.5" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- Built-In Audio & Architecture Highlights -->
+    <TextBlock Text="Core Capabilities &amp; Technology"
+               FontSize="15"
+               FontWeight="Bold"
+               Foreground="{DynamicResource TantifyAccentBrush}" />
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="SoundWeaver Studio DSP" FontWeight="SemiBold" FontSize="13.5" />
+          <TextBlock Text="Interactive dearVR-inspired 3D spatial positioning with coupled room reverb, 8D orbit, tempo/pitch control, Freeverb acoustics, and 5-band equalizer running in real time on Windows &amp; Android."
+                     FontSize="12.5"
+                     Foreground="{DynamicResource TantifyMutedTextBrush}"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
+
+        <StackPanel Spacing="6">
+          <TextBlock Text="Built With" FontWeight="SemiBold" FontSize="13.5" />
+          <WrapPanel Orientation="Horizontal">
+            <Border Background="{DynamicResource TantifyElevatedBrush}" CornerRadius="10" Padding="10,5" Margin="0,0,8,6">
+              <TextBlock Text=".NET 11" FontSize="11.5" FontWeight="SemiBold" />
+            </Border>
+            <Border Background="{DynamicResource TantifyElevatedBrush}" CornerRadius="10" Padding="10,5" Margin="0,0,8,6">
+              <TextBlock Text="Avalonia UI 12.2" FontSize="11.5" FontWeight="SemiBold" />
+            </Border>
+            <Border Background="{DynamicResource TantifyElevatedBrush}" CornerRadius="10" Padding="10,5" Margin="0,0,8,6">
+              <TextBlock Text="LibVLC / Android MediaCodec" FontSize="11.5" FontWeight="SemiBold" />
+            </Border>
+            <Border Background="{DynamicResource TantifyElevatedBrush}" CornerRadius="10" Padding="10,5" Margin="0,0,8,6">
+              <TextBlock Text="SQLite &amp; TagLibSharp" FontSize="11.5" FontWeight="SemiBold" />
+            </Border>
+            <Border Background="{DynamicResource TantifyElevatedBrush}" CornerRadius="10" Padding="10,5" Margin="0,0,8,6">
+              <TextBlock Text="MIT License" FontSize="11.5" FontWeight="SemiBold" />
+            </Border>
+          </WrapPanel>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

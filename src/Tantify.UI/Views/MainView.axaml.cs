@@ -25,6 +25,7 @@ public partial class MainView : UserControl
         AttachedToVisualTree += OnAttachedToVisualTree;
         DetachedFromVisualTree += OnDetachedFromVisualTree;
         PageHost.Content = _homeView;
+        AttachDesktopSeekSlider(DesktopBottomSeek);
     }
 
     private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
@@ -134,52 +135,81 @@ public partial class MainView : UserControl
             Vm.IsCompactLayout = OperatingSystem.IsAndroid() || e.NewSize.Width < 820;
     }
 
+    private Slider? _activeDesktopSeekSlider;
+
+    private void AttachDesktopSeekSlider(Slider? slider)
+    {
+        if (slider is null) return;
+        slider.AddHandler(InputElement.PointerPressedEvent, OnDesktopSeekPressed, RoutingStrategies.Tunnel);
+        slider.AddHandler(InputElement.PointerMovedEvent, OnDesktopSeekMoved, RoutingStrategies.Tunnel);
+        slider.AddHandler(InputElement.PointerReleasedEvent, OnDesktopSeekReleased, RoutingStrategies.Tunnel);
+        slider.AddHandler(InputElement.PointerCaptureLostEvent, OnDesktopSeekCaptureLost, RoutingStrategies.Tunnel);
+    }
+
+    private static double ComputeDesktopSeekSeconds(Slider slider, Point pos)
+    {
+        const double thumbPad = 7.0;
+        var usable = Math.Max(1.0, slider.Bounds.Width - thumbPad * 2.0);
+        var ratio = Math.Clamp((pos.X - thumbPad) / usable, 0.0, 1.0);
+        return ratio * Math.Max(1.0, slider.Maximum);
+    }
+
     private void OnDesktopSeekPressed(object? sender, PointerPressedEventArgs e)
     {
         if (sender is Slider slider && Vm is not null)
         {
             var pt = e.GetCurrentPoint(slider);
+            if (!pt.Properties.IsLeftButtonPressed && e.Pointer.Type == PointerType.Mouse) return;
             if (slider.Bounds.Width > 0 && slider.Maximum > 0)
             {
-                var ratio = Math.Clamp(pt.Position.X / slider.Bounds.Width, 0.0, 1.0);
-                var seek = ratio * slider.Maximum;
-                slider.Value = seek;
-                Vm.SeekToSeconds(seek);
+                _activeDesktopSeekSlider = slider;
+                e.Pointer.Capture(slider);
+                e.PreventGestureRecognition();
+                e.Handled = true;
+                Vm.BeginScrub(ComputeDesktopSeekSeconds(slider, pt.Position));
             }
         }
     }
 
     private void OnDesktopSeekMoved(object? sender, PointerEventArgs e)
     {
-        if (sender is Slider slider && Vm is not null)
+        if (sender is Slider slider && ReferenceEquals(_activeDesktopSeekSlider, slider) && Vm is not null)
         {
             var pt = e.GetCurrentPoint(slider);
-            if (pt.Properties.IsLeftButtonPressed && slider.Bounds.Width > 0 && slider.Maximum > 0)
+            if (slider.Bounds.Width > 0 && slider.Maximum > 0)
             {
-                var ratio = Math.Clamp(pt.Position.X / slider.Bounds.Width, 0.0, 1.0);
-                var seek = ratio * slider.Maximum;
-                slider.Value = seek;
-                Vm.SeekToSeconds(seek);
+                e.PreventGestureRecognition();
+                e.Handled = true;
+                Vm.UpdateScrub(ComputeDesktopSeekSeconds(slider, pt.Position));
             }
         }
     }
 
     private void OnDesktopSeekReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (sender is Slider slider && Vm is not null)
+        if (sender is Slider slider && ReferenceEquals(_activeDesktopSeekSlider, slider) && Vm is not null)
         {
+            _activeDesktopSeekSlider = null;
+            e.Pointer.Capture(null);
+            e.Handled = true;
             var pt = e.GetCurrentPoint(slider);
             if (slider.Bounds.Width > 0 && slider.Maximum > 0)
             {
-                var ratio = Math.Clamp(pt.Position.X / slider.Bounds.Width, 0.0, 1.0);
-                var seek = ratio * slider.Maximum;
-                slider.Value = seek;
-                Vm.SeekToSeconds(seek);
+                Vm.CommitScrub(ComputeDesktopSeekSeconds(slider, pt.Position));
             }
             else
             {
-                Vm.SeekToSeconds(slider.Value);
+                Vm.CancelScrub();
             }
+        }
+    }
+
+    private void OnDesktopSeekCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (sender is Slider slider && ReferenceEquals(_activeDesktopSeekSlider, slider))
+        {
+            _activeDesktopSeekSlider = null;
+            Vm?.CancelScrub();
         }
     }
 
@@ -190,8 +220,7 @@ public partial class MainView : UserControl
             var pt = e.GetCurrentPoint(slider);
             if (slider.Bounds.Width > 0)
             {
-                var ratio = Math.Clamp(pt.Position.X / slider.Bounds.Width, 0.0, 1.0);
-                slider.Value = ratio;
+                var ratio = Math.Clamp((pt.Position.X - 7.0) / Math.Max(1.0, slider.Bounds.Width - 14.0), 0.0, 1.0);
                 Vm.Volume = ratio;
             }
         }
@@ -204,8 +233,7 @@ public partial class MainView : UserControl
             var pt = e.GetCurrentPoint(slider);
             if (pt.Properties.IsLeftButtonPressed && slider.Bounds.Width > 0)
             {
-                var ratio = Math.Clamp(pt.Position.X / slider.Bounds.Width, 0.0, 1.0);
-                slider.Value = ratio;
+                var ratio = Math.Clamp((pt.Position.X - 7.0) / Math.Max(1.0, slider.Bounds.Width - 14.0), 0.0, 1.0);
                 Vm.Volume = ratio;
             }
         }
@@ -292,7 +320,6 @@ public partial class MainView : UserControl
     private void OnNavHome(object? sender, RoutedEventArgs e) => Vm?.SelectNavCommand.Execute(0);
     private void OnNavSearch(object? sender, RoutedEventArgs e) => Vm?.SelectNavCommand.Execute(1);
     private void OnNavLibrary(object? sender, RoutedEventArgs e) => Vm?.SelectNavCommand.Execute(2);
-    private void OnNavSettings(object? sender, RoutedEventArgs e) => Vm?.SelectNavCommand.Execute(3);
 
     private void OnQuickLiked(object? sender, RoutedEventArgs e)
     {

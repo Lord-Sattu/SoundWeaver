@@ -151,7 +151,7 @@ public sealed class MainActivity : AvaloniaMainActivity
                 {
                     if (App.CurrentMainViewModel is { } vm)
                     {
-                        _ = Task.Run(vm.EnsureInitialLocalScanIfEmptyAsync);
+                        Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = vm.EnsureInitialLocalScanIfEmptyAsync());
                     }
                     break;
                 }

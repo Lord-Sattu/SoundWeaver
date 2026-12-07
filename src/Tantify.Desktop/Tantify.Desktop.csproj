@@ -14,17 +14,22 @@
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <!-- Workstation GC & Compact Heap: drastically reduces RAM consumption from ~400MB to ~70MB -->
+    <!-- Strip multi-language .NET resource packs (saves ~12MB) -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Workstation GC & Compact Heap: keeps RAM ~70MB -->
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
   <ItemGroup>
     <Content Include="icon.ico">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="icon.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
@@ -37,4 +42,119 @@
   <ItemGroup>
     <ProjectReference Include="..\Tantify.UI\Tantify.UI.csproj" />
   </ItemGroup>
+
+  <!-- Prune native PDBs (~100MB), wrong-arch LibVLC folders (~190MB), and non-audio VLC plugins (~60MB) on Publish -->
+  <Target Name="_PruneDesktopPublishOutput" AfterTargets="Publish" Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <_UnusedPublishSymbols Include="$(PublishDir)**\*.pdb;$(PublishDir)**\*.xml;$(PublishDir)libvlc\**\*.lib;$(PublishDir)libvlc\**\*.jar" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libaccess_srt_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\librist_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libdcp_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\liblibbluray_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libcdda_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libdtv_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libsftp_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libsmb_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libnfs_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libvcd_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libvdr_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libscreen_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\libftp_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\liblive555_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\access\librtp_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\audio_filter\libspatialaudio_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\liblibass_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libdav1d_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libx26410b_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libaom_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libzvbi_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libqsv_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libtheora_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libvpx_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libdxva2_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libd3d11va_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libcrystalhd_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libpng_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libjpeg_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libwebvtt_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libttml_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libdvbsub_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libkate_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libsubsdec_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libsubsusf_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libsubstx3g_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libspudec_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libstl_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libsvcdsub_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libcvdsub_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libscte18_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libscte27_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libcc_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libcdg_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\librawvideo_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\librtpvideo_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\liboggspots_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libtextst_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libtwolame_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\codec\libfluidsynth_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libgme_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libmod_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libh26x_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libsubtitle_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libvobsub_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libdemux_chromecast_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libdemux_cdg_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libdemux_stl_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libmjpeg_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libimage_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libmpgv_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\librawdv_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\librawvid_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libvc1_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libnuv_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libnsv_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libpva_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libty_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libdiracsys_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libnsc_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libsmf_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\demux\libdmxmus_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\misc\libaddonsfsstorage_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\misc\libaddonsvorepository_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\misc\libfingerprinter_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\packetizer\libpacketizer_av1_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\packetizer\libpacketizer_dirac_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\packetizer\libpacketizer_h264_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\packetizer\libpacketizer_hevc_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\packetizer\libpacketizer_mpeg4video_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\packetizer\libpacketizer_mpegvideo_plugin.dll" />
+      <_UnusedVlcPlugins Include="$(PublishDir)libvlc\win-x64\plugins\packetizer\libpacketizer_vc1_plugin.dll" />
+    </ItemGroup>
+
+    <Delete Files="@(_UnusedPublishSymbols);@(_UnusedVlcPlugins)" ContinueOnError="true" />
+    <RemoveDir Directories="
+      $(PublishDir)libvlc\win-x86;
+      $(PublishDir)libvlc\win-arm64;
+      $(PublishDir)libvlc\win-x64\locale;
+      $(PublishDir)libvlc\win-x64\lua;
+      $(PublishDir)libvlc\win-x64\hrtfs;
+      $(PublishDir)libvlc\win-x64\plugins\access_output;
+      $(PublishDir)libvlc\win-x64\plugins\d3d11;
+      $(PublishDir)libvlc\win-x64\plugins\d3d9;
+      $(PublishDir)libvlc\win-x64\plugins\keystore;
+      $(PublishDir)libvlc\win-x64\plugins\logger;
+      $(PublishDir)libvlc\win-x64\plugins\lua;
+      $(PublishDir)libvlc\win-x64\plugins\meta_engine;
+      $(PublishDir)libvlc\win-x64\plugins\mux;
+      $(PublishDir)libvlc\win-x64\plugins\services_discovery;
+      $(PublishDir)libvlc\win-x64\plugins\spu;
+      $(PublishDir)libvlc\win-x64\plugins\stream_extractor;
+      $(PublishDir)libvlc\win-x64\plugins\stream_out;
+      $(PublishDir)libvlc\win-x64\plugins\text_renderer;
+      $(PublishDir)libvlc\win-x64\plugins\video_chroma;
+      $(PublishDir)libvlc\win-x64\plugins\video_filter;
+      $(PublishDir)libvlc\win-x64\plugins\video_output;
+      $(PublishDir)libvlc\win-x64\plugins\video_splitter;
+      $(PublishDir)libvlc\win-x64\plugins\visualization" ContinueOnError="true" />
+  </Target>
 </Project>

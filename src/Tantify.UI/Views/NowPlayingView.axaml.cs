@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Avalonia.Controls.Primitives;
 using Tantify.Core.Models;
 using Tantify.UI.Services;
 using Tantify.UI.ViewModels;
@@ -15,6 +16,7 @@ public partial class NowPlayingView : UserControl
 {
     private MainViewModel? _vm;
     private int _lastMobileTab;
+    private int _lastSideTab = 1;
     private DispatcherTimer? _scrollAnimTimer;
     private double _scrollStartY;
     private double _scrollTargetY;
@@ -27,6 +29,9 @@ public partial class NowPlayingView : UserControl
         AddHandler(InputElement.PointerPressedEvent, OnTunnelPointerPressed, RoutingStrategies.Tunnel);
         AddHandler(InputElement.PointerReleasedEvent, OnTunnelPointerReleased, RoutingStrategies.Tunnel);
         AddHandler(InputElement.PointerCaptureLostEvent, OnTunnelPointerCaptureLost, RoutingStrategies.Tunnel);
+        AttachSeekSlider(NpDesktopSeek);
+        AttachSeekSlider(NpMobilePlayerSeek);
+        AttachSeekSlider(NpMobileLyricsSeek);
         SizeChanged += (s, e) =>
         {
             if (Vm is not null && e.NewSize.Width > 0)
@@ -42,7 +47,7 @@ public partial class NowPlayingView : UserControl
     {
         for (var cur = source as Visual; cur is not null; cur = cur.GetVisualParent())
         {
-            if (cur is Slider || cur is ComboBox)
+            if (cur is Slider || cur is ComboBox || cur is ToggleSwitch || cur is ScrollBar || cur is Thumb || cur is Controls.SpatialPositionPad)
                 return true;
         }
         return false;
@@ -82,25 +87,33 @@ public partial class NowPlayingView : UserControl
 
         if (ms > 850) return;
 
-        // Swipe Down (dismiss modal only on main cover tab to avoid conflicting with lyrics/queue scrolling)
-        if ((Vm?.NowPlayingMobileTab ?? 0) == 0 && dy > 70 && Math.Abs(dy) > Math.Abs(dx) * 1.25)
+        // Swipe Down (dismiss modal only on main Player tab to avoid conflicting with vertical scrolling)
+        if ((Vm?.NowPlayingMobileTab ?? 0) == 0 && dy > 75 && Math.Abs(dy) > Math.Abs(dx) * 1.25)
         {
             Vm?.CloseNowPlayingCommand.Execute(null);
             return;
         }
 
-        // Swipe Left (next track)
-        if (dx < -75 && Math.Abs(dx) > Math.Abs(dy) * 1.3)
+        // Swipe Left / Right transitions between tabs (never switches music tracks)
+        if (Vm is null) return;
+        if (Math.Abs(dx) > 55 && Math.Abs(dx) > Math.Abs(dy) * 1.25)
         {
-            Vm?.NextCommand.Execute(null);
-            return;
-        }
-
-        // Swipe Right (previous track)
-        if (dx > 75 && Math.Abs(dx) > Math.Abs(dy) * 1.3)
-        {
-            Vm?.PreviousCommand.Execute(null);
-            return;
+            var forward = dx < 0;
+            if (Vm.IsCompactLayout)
+            {
+                // Mobile tab cycle order: Player (0) <-> Lyrics (1) <-> Up Next (2) <-> Equalizer (3)
+                var nextTab = Math.Clamp(Vm.NowPlayingMobileTab + (forward ? 1 : -1), 0, 3);
+                Vm.NowPlayingMobileTab = nextTab;
+            }
+            else
+            {
+                // Desktop right pane tabs left-to-right: Lyrics (1) <-> Up Next (0) <-> Equalizer (2)
+                int[] desktopOrder = [1, 0, 2];
+                var curOrderIdx = Array.IndexOf(desktopOrder, Vm.SidePanelTabIndex);
+                if (curOrderIdx < 0) curOrderIdx = 0;
+                var nextOrderIdx = Math.Clamp(curOrderIdx + (forward ? 1 : -1), 0, desktopOrder.Length - 1);
+                Vm.SidePanelTabIndex = desktopOrder[nextOrderIdx];
+            }
         }
     }
 
@@ -117,6 +130,7 @@ public partial class NowPlayingView : UserControl
         if (_vm is not null)
         {
             _lastMobileTab = _vm.NowPlayingMobileTab;
+            _lastSideTab = _vm.SidePanelTabIndex;
             _vm.PropertyChanged += OnVmPropertyChanged;
         }
     }
@@ -132,7 +146,7 @@ public partial class NowPlayingView : UserControl
         else if (e.PropertyName == nameof(MainViewModel.NowPlayingMobileTab))
         {
             var next = _vm.NowPlayingMobileTab;
-            var offsetX = next >= _lastMobileTab ? 18.0 : -18.0;
+            var offsetX = next >= _lastMobileTab ? 22.0 : -22.0;
             _lastMobileTab = next;
 
             Visual? target = next switch
@@ -140,15 +154,28 @@ public partial class NowPlayingView : UserControl
                 0 => NpSongPane,
                 1 => NpLyricsPane,
                 2 => NpQueuePane,
+                3 => NpEffectsPane,
                 _ => null
             };
-            UiAnimations.SlideFadeIn(target, offsetX: offsetX, offsetY: 0, durationMs: 180, startOpacity: 0.85);
+            UiAnimations.SlideFadeIn(target, offsetX: offsetX, offsetY: 0, durationMs: 200, startOpacity: 0.80);
         }
         else if (e.PropertyName == nameof(MainViewModel.SidePanelTabIndex))
         {
-            Visual? target = _vm.SidePanelTabIndex == 1 ? ModalLyricsScrollViewer : DesktopQueuePane;
-            var offsetX = _vm.SidePanelTabIndex == 1 ? -16.0 : 16.0;
-            UiAnimations.SlideFadeIn(target, offsetX: offsetX, offsetY: 0, durationMs: 180, startOpacity: 0.85);
+            var next = _vm.SidePanelTabIndex;
+            int[] order = [1, 0, 2]; // Lyrics, Up Next, Equalizer
+            var prevOrd = Array.IndexOf(order, _lastSideTab);
+            var nextOrd = Array.IndexOf(order, next);
+            var offsetX = (nextOrd >= prevOrd ? 1 : -1) * 18.0;
+            _lastSideTab = next;
+
+            Visual? target = next switch
+            {
+                1 => ModalLyricsScrollViewer,
+                0 => DesktopQueuePane,
+                2 => DesktopEffectsPane,
+                _ => null
+            };
+            UiAnimations.SlideFadeIn(target, offsetX: offsetX, offsetY: 0, durationMs: 200, startOpacity: 0.82);
         }
     }
 
@@ -210,52 +237,81 @@ public partial class NowPlayingView : UserControl
         _scrollAnimTimer.Start();
     }
 
+    private Slider? _activeSeekSlider;
+
+    private void AttachSeekSlider(Slider? slider)
+    {
+        if (slider is null) return;
+        slider.AddHandler(InputElement.PointerPressedEvent, OnSeekSliderPointerPressed, RoutingStrategies.Tunnel);
+        slider.AddHandler(InputElement.PointerMovedEvent, OnSeekSliderPointerMoved, RoutingStrategies.Tunnel);
+        slider.AddHandler(InputElement.PointerReleasedEvent, OnSeekSliderPointerReleased, RoutingStrategies.Tunnel);
+        slider.AddHandler(InputElement.PointerCaptureLostEvent, OnSeekSliderCaptureLost, RoutingStrategies.Tunnel);
+    }
+
+    private static double ComputeSeekSeconds(Slider slider, Point pos)
+    {
+        const double thumbPad = 7.0;
+        var usable = Math.Max(1.0, slider.Bounds.Width - thumbPad * 2.0);
+        var ratio = Math.Clamp((pos.X - thumbPad) / usable, 0.0, 1.0);
+        return ratio * Math.Max(1.0, slider.Maximum);
+    }
+
     private void OnSeekSliderPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (sender is Slider slider && Vm is not null)
         {
             var pt = e.GetCurrentPoint(slider);
+            if (!pt.Properties.IsLeftButtonPressed && e.Pointer.Type == PointerType.Mouse) return;
             if (slider.Bounds.Width > 0 && slider.Maximum > 0)
             {
-                var ratio = Math.Clamp(pt.Position.X / slider.Bounds.Width, 0.0, 1.0);
-                var seek = ratio * slider.Maximum;
-                slider.Value = seek;
-                Vm.SeekToSeconds(seek);
+                _activeSeekSlider = slider;
+                e.Pointer.Capture(slider);
+                e.PreventGestureRecognition();
+                e.Handled = true;
+                Vm.BeginScrub(ComputeSeekSeconds(slider, pt.Position));
             }
         }
     }
 
     private void OnSeekSliderPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (sender is Slider slider && Vm is not null)
+        if (sender is Slider slider && ReferenceEquals(_activeSeekSlider, slider) && Vm is not null)
         {
             var pt = e.GetCurrentPoint(slider);
-            if (pt.Properties.IsLeftButtonPressed && slider.Bounds.Width > 0 && slider.Maximum > 0)
+            if (slider.Bounds.Width > 0 && slider.Maximum > 0)
             {
-                var ratio = Math.Clamp(pt.Position.X / slider.Bounds.Width, 0.0, 1.0);
-                var seek = ratio * slider.Maximum;
-                slider.Value = seek;
-                Vm.SeekToSeconds(seek);
+                e.PreventGestureRecognition();
+                e.Handled = true;
+                Vm.UpdateScrub(ComputeSeekSeconds(slider, pt.Position));
             }
         }
     }
 
     private void OnSeekSliderPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (sender is Slider slider && Vm is not null)
+        if (sender is Slider slider && ReferenceEquals(_activeSeekSlider, slider) && Vm is not null)
         {
+            _activeSeekSlider = null;
+            e.Pointer.Capture(null);
+            e.Handled = true;
             var pt = e.GetCurrentPoint(slider);
             if (slider.Bounds.Width > 0 && slider.Maximum > 0)
             {
-                var ratio = Math.Clamp(pt.Position.X / slider.Bounds.Width, 0.0, 1.0);
-                var seek = ratio * slider.Maximum;
-                slider.Value = seek;
-                Vm.SeekToSeconds(seek);
+                Vm.CommitScrub(ComputeSeekSeconds(slider, pt.Position));
             }
             else
             {
-                Vm.SeekToSeconds(slider.Value);
+                Vm.CancelScrub();
             }
+        }
+    }
+
+    private void OnSeekSliderCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (sender is Slider slider && ReferenceEquals(_activeSeekSlider, slider))
+        {
+            _activeSeekSlider = null;
+            Vm?.CancelScrub();
         }
     }
 
@@ -267,6 +323,11 @@ public partial class NowPlayingView : UserControl
     private void OnQueueTabClicked(object? sender, RoutedEventArgs e)
     {
         if (Vm is not null) Vm.SidePanelTabIndex = 0;
+    }
+
+    private void OnEffectsTabClicked(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not null) Vm.SidePanelTabIndex = 2;
     }
 
     private void OnLyricLineClicked(object? sender, RoutedEventArgs e)
@@ -302,5 +363,10 @@ public partial class NowPlayingView : UserControl
     private void OnMobileTabQueueClicked(object? sender, RoutedEventArgs e)
     {
         if (Vm is not null) Vm.NowPlayingMobileTab = 2;
+    }
+
+    private void OnMobileTabEffectsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not null) Vm.NowPlayingMobileTab = 3;
     }
 }

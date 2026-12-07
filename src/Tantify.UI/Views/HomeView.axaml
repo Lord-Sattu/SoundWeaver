@@ -41,7 +41,7 @@
       <StackPanel x:Name="PullContentHost" Spacing="14">
 
       <!-- 1. Top Search Bar & Refresh Feed Button Row -->
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalAlignment="Center" IsVisible="{Binding !IsSettingsTab}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" VerticalAlignment="Center" IsVisible="{Binding ShowHomeTopSearch}">
         <!-- Search Input Bar -->
         <Border Grid.Column="0" Classes="card" CornerRadius="20" Padding="12,4" Background="{DynamicResource TantifyElevatedBrush}" HorizontalAlignment="Stretch">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
@@ -120,6 +120,12 @@
           <Button Classes="underlineTab" Classes.active="{Binding IsSettingsTab}" Click="OnTabSettingsClicked">
             <StackPanel Orientation="Vertical" Spacing="5" HorizontalAlignment="Center">
               <TextBlock Classes="tabText" Text="Settings" />
+              <Border Classes="tabIndicator" />
+            </StackPanel>
+          </Button>
+          <Button Classes="underlineTab" Classes.active="{Binding IsAboutTab}" Click="OnTabAboutClicked">
+            <StackPanel Orientation="Vertical" Spacing="5" HorizontalAlignment="Center">
+              <TextBlock Classes="tabText" Text="About" />
               <Border Classes="tabIndicator" />
             </StackPanel>
           </Button>
@@ -644,6 +650,11 @@
     <!-- TAB 4: SETTINGS (NEXT TO LOCAL)                                        -->
     <!-- ====================================================================== -->
     <views:SettingsView x:Name="TabSettingsPane" IsVisible="{Binding IsSettingsTab}" />
+
+    <!-- ====================================================================== -->
+    <!-- TAB 5: ABOUT DEVELOPER                                                 -->
+    <!-- ====================================================================== -->
+    <views:AboutView x:Name="TabAboutPane" IsVisible="{Binding IsAboutTab}" />
   </Panel>
     </StackPanel>
     </Panel>

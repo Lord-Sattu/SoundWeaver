@@ -404,5 +404,36 @@
           </StackPanel>
         </StackPanel>
       </Border>
+
+      <!-- About Developer -->
+      <TextBlock Text="About"
+                 FontSize="15"
+                 FontWeight="Bold"
+                 Foreground="{DynamicResource TantifyAccentBrush}" />
+      <Border Classes="card" Padding="18">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" VerticalAlignment="Center">
+          <Border Grid.Column="0"
+                  Width="42"
+                  Height="42"
+                  CornerRadius="21"
+                  Background="{DynamicResource TantifyAccentSoftBrush}">
+            <PathIcon Data="{StaticResource IconInfo}" Width="20" Height="20" Foreground="{DynamicResource TantifyAccentBrush}" />
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <TextBlock Text="SoundWeaver by Lord Sattu" FontSize="14" FontWeight="Bold" />
+            <TextBlock Text="{Binding DeveloperGitHubUrl}"
+                       FontSize="12"
+                       Foreground="{DynamicResource TantifyMutedTextBrush}"
+                       TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <Button Grid.Column="2"
+                  Classes="accent"
+                  Padding="14,8"
+                  CornerRadius="18"
+                  Command="{Binding OpenAboutDeveloperCommand}">
+            <TextBlock Text="About Developer" FontSize="12" FontWeight="Bold" />
+          </Button>
+        </Grid>
+      </Border>
     </StackPanel>
 </UserControl>
