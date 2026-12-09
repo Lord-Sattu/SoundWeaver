@@ -235,6 +235,45 @@
         <!-- TAB 0: HOME CONTENT                                                    -->
         <!-- ====================================================================== -->
         <StackPanel x:Name="TabHomePane" Spacing="24" IsVisible="{Binding IsHomeTab}">
+          <!-- Live Metadata Feed Switcher (JioSaavn / Spotify / YouTube Music) -->
+          <StackPanel Spacing="8" Margin="0,-2,0,-6">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Border Width="7" Height="7" CornerRadius="3.5" Background="{DynamicResource TantifyAccentBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding FeedProviderLabel}"
+                         FontSize="12"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource TantifyMutedTextBrush}"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="pill"
+                      Classes.active="{Binding IsJioSaavnFeed}"
+                      Margin="0,0,8,4"
+                      Padding="11,5"
+                      Command="{Binding SelectMetadataFeedCommand}"
+                      CommandParameter="jiosaavn">
+                <TextBlock Text="JioSaavn" FontSize="11.5" />
+              </Button>
+              <Button Classes="pill"
+                      Classes.active="{Binding IsSpotifyFeed}"
+                      Margin="0,0,8,4"
+                      Padding="11,5"
+                      Command="{Binding SelectMetadataFeedCommand}"
+                      CommandParameter="spotify">
+                <TextBlock Text="Spotify" FontSize="11.5" />
+              </Button>
+              <Button Classes="pill"
+                      Classes.active="{Binding IsYouTubeMusicFeed}"
+                      Margin="0,0,0,4"
+                      Padding="11,5"
+                      Command="{Binding SelectMetadataFeedCommand}"
+                      CommandParameter="youtube-music">
+                <TextBlock Text="YouTube Music" FontSize="11.5" />
+              </Button>
+            </WrapPanel>
+          </StackPanel>
+
           <!-- Quick Picks Responsive Tile Grid (2 columns on mobile, 4 on desktop) -->
           <StackPanel Spacing="10" IsVisible="{Binding HasQuickPicks}">
             <TextBlock Text="Quick Picks" FontSize="16" FontWeight="Bold" />

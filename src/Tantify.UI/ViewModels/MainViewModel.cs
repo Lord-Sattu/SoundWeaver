@@ -73,7 +73,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _player.SeedPlayedHistory([track]);
             _ = RecordPlayAsync(track);
         };
+        _platform.SystemAccentChanged += OnPlatformSystemAccentChanged;
         RebuildDesktopAmbientBrushes();
+    }
+
+    private void OnPlatformSystemAccentChanged(string? _)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (Preferences.SyncAccentWithSystem)
+            {
+                ApplyTheme(Preferences);
+                CustomAccentInput = EffectiveAccentHex;
+            }
+        });
     }
 
     public bool IsDesktop => _platform.IsDesktop;
@@ -82,13 +95,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<AudioQuality> QualityOptions { get; } = Enum.GetValues<AudioQuality>();
     public IReadOnlyList<AppThemeMode> ThemeModes { get; } = Enum.GetValues<AppThemeMode>();
     public IReadOnlyList<string> PresetAccents { get; } =
-        ["#9366FF"];
+        ["#9366FF", "#1DB954", "#3B82F6", "#EC4899", "#F59E0B", "#EF4444", "#06B6D4", "#84CC16"];
+    public ObservableCollection<AccentOptionItem> AccentOptions { get; } = [];
     public IReadOnlyList<string> QuickSearchTags { get; } =
         ["Lo-fi Beats", "Synthwave", "Acoustic Chill", "Cyberpunk", "Jazzhop", "Deep Focus", "Indie Rock", "Piano"];
 
     // Navigation & Responsive Layout
     [ObservableProperty] private int _selectedNavIndex;
     [ObservableProperty] private bool _isCompactLayout = OperatingSystem.IsAndroid();
+    [ObservableProperty] private bool _isDesktopMiniPlayer;
     [ObservableProperty] private bool _isNowPlayingOpen;
     [ObservableProperty] private bool _isLyricsViewOpen;
     [ObservableProperty] private bool _isSidePanelOpen;
@@ -101,6 +116,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private UserPreferences _preferences = new();
     [ObservableProperty] private string _pipedInstanceInput = "https://pipedapi.kavin.rocks";
     [ObservableProperty] private string _invidiousInstanceInput = "https://inv.nadeko.net";
+    [ObservableProperty] private string _customAccentInput = "#9366FF";
     [ObservableProperty] private IBrush _heroBackgroundBrush = new SolidColorBrush(Color.Parse("#249366FF"));
     [ObservableProperty] private Color _glassTintColor = Color.Parse("#090C12");
     [ObservableProperty] private bool _isLightMode;
@@ -327,6 +343,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsSystemTheme => Preferences.ThemeMode == AppThemeMode.System;
     public bool IsDarkTheme => Preferences.ThemeMode == AppThemeMode.Dark;
     public bool IsLightTheme => Preferences.ThemeMode == AppThemeMode.Light;
+    public bool IsSystemAccentSync => Preferences.SyncAccentWithSystem;
+    public string EffectiveAccentHex => ResolveEffectiveAccentHex(Preferences);
+    public string AccentStatusLabel => Preferences.SyncAccentWithSystem
+        ? $"System Sync ({EffectiveAccentHex})"
+        : string.Equals(EffectiveAccentHex, "#9366FF", StringComparison.OrdinalIgnoreCase)
+            ? "Default (#9366FF)"
+            : $"Custom ({EffectiveAccentHex})";
+    public bool IsJioSaavnFeed => Preferences.ActiveMetadataPluginId == "jiosaavn";
+    public bool IsSpotifyFeed => Preferences.ActiveMetadataPluginId == "spotify";
+    public bool IsYouTubeMusicFeed => Preferences.ActiveMetadataPluginId == "youtube-music";
+    public string FeedProviderLabel => Preferences.ActiveMetadataPluginId switch
+    {
+        "jiosaavn" => "Live Feed • JioSaavn",
+        "spotify" => "Live Feed • Spotify",
+        "youtube-music" => "Live Feed • YouTube Music",
+        _ => $"Live Feed • {_registry.GetMetadataPlugin(Preferences.ActiveMetadataPluginId).Name}"
+    };
     public bool IsAdaptiveIcon => Preferences.IconPreset == AppIconPreset.Adaptive;
     public bool IsRoundedIcon => Preferences.IconPreset == AppIconPreset.RoundedSquare;
     public bool IsCircleIcon => Preferences.IconPreset == AppIconPreset.Circle;
@@ -441,7 +474,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _player.AutoplaySimilarMusic = value;
     }
 
-    public bool IsMainGridVisible => !OperatingSystem.IsAndroid() ? (!IsNowPlayingOpen && !IsLyricsViewOpen) : true;
+    public bool IsMainGridVisible => !OperatingSystem.IsAndroid() ? (!IsDesktopMiniPlayer && !IsNowPlayingOpen && !IsLyricsViewOpen) : true;
+
+    partial void OnIsDesktopMiniPlayerChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsMainGridVisible));
+    }
 
     partial void OnIsNowPlayingOpenChanged(bool value)
     {
@@ -522,7 +560,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowEqualizerTab));
     }
 
+    public bool IsTrackLoading => IsResolving || IsBuffering;
+
     partial void OnIsPlayingChanged(bool value) => OnPropertyChanged(nameof(PlayPauseIcon));
+    partial void OnIsBufferingChanged(bool value) => OnPropertyChanged(nameof(IsTrackLoading));
+    partial void OnIsResolvingChanged(bool value) => OnPropertyChanged(nameof(IsTrackLoading));
     partial void OnRepeatModeChanged(PlaybackRepeatMode value)
     {
         OnPropertyChanged(nameof(RepeatLabel));
@@ -533,6 +575,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsDarkTheme));
         OnPropertyChanged(nameof(IsLightTheme));
+        OnPropertyChanged(nameof(IsSystemAccentSync));
+        OnPropertyChanged(nameof(EffectiveAccentHex));
+        OnPropertyChanged(nameof(AccentStatusLabel));
+        OnPropertyChanged(nameof(IsJioSaavnFeed));
+        OnPropertyChanged(nameof(IsSpotifyFeed));
+        OnPropertyChanged(nameof(IsYouTubeMusicFeed));
+        OnPropertyChanged(nameof(FeedProviderLabel));
         RefreshPersonalizationOptions();
     }
     partial void OnCurrentTrackChanged(TantifyTrack? value)
@@ -573,7 +622,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             Preferences = await _db.LoadPreferencesAsync();
-            if (!string.Equals(Preferences.AccentColorHex, "#9366FF", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(Preferences.AccentColorHex))
             {
                 Preferences = Preferences with { AccentColorHex = "#9366FF" };
                 await _db.SavePreferencesAsync(Preferences);
@@ -585,6 +634,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             PipedInstanceInput = Preferences.PipedInstanceUrl;
             InvidiousInstanceInput = Preferences.InvidiousInstanceUrl;
+            CustomAccentInput = ResolveEffectiveAccentHex(Preferences);
             LocalMinDurationInput = Preferences.MinLocalAudioDurationSeconds.ToString();
             LocalMinSizeKbInput = Preferences.MinLocalAudioSizeKb.ToString();
             Volume = Preferences.Volume;
@@ -804,7 +854,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
-                    // Skip rebuilding on background startup check only when NOT manually refreshing
+                    // Skip rebuilding only when every section and every track ID matches cleanly
                     if (!forceRefresh && CatalogSections.Count == sections.Count)
                     {
                         bool identical = true;
@@ -812,8 +862,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         {
                             var a = CatalogSections[i];
                             var b = sections[i];
-                            if (a.Id != b.Id || a.Tracks.Count != b.Tracks.Count ||
-                                a.Tracks.FirstOrDefault()?.Id != b.Tracks.FirstOrDefault()?.Id)
+                            if (a.Id != b.Id ||
+                                !a.Tracks.Select(t => t.Id).SequenceEqual(b.Tracks.Select(t => t.Id)))
                             {
                                 identical = false;
                                 break;
@@ -1125,8 +1175,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public async Task SetRegion(string code)
     {
         if (string.IsNullOrWhiteSpace(code)) return;
+        _registry.ClearCache();
         await UpdatePreferencesAsync(p => p with { CountryCode = code.Trim().ToLowerInvariant() });
-        await LoadHomeCatalogAsync();
+        await LoadHomeCatalogAsync(forceRefresh: true);
     }
 
     public void RefreshPersonalizationOptions()
@@ -1162,7 +1213,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         await UpdatePreferencesAsync(p => p with { SelectedLanguages = current });
         RefreshPersonalizationOptions();
-        await LoadHomeCatalogAsync();
+        _registry.ClearCache();
+        await LoadHomeCatalogAsync(forceRefresh: true);
     }
 
     [RelayCommand]
@@ -1180,7 +1232,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         await UpdatePreferencesAsync(p => p with { SelectedGenres = current });
         RefreshPersonalizationOptions();
-        await LoadHomeCatalogAsync();
+        _registry.ClearCache();
+        await LoadHomeCatalogAsync(forceRefresh: true);
     }
 
     partial void OnNowPlayingMobileTabChanged(int value)
@@ -1968,8 +2021,71 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         });
 
     [RelayCommand]
-    private Task SetAccentColor(string? hex)
-        => string.IsNullOrWhiteSpace(hex) ? Task.CompletedTask : UpdatePreferencesAsync(p => p with { AccentColorHex = hex });
+    private async Task SetAccentColor(string? hex)
+    {
+        if (string.IsNullOrWhiteSpace(hex)) return;
+        var normalized = NormalizeAccentHex(hex);
+        if (normalized is null) return;
+        CustomAccentInput = normalized;
+        await UpdatePreferencesAsync(p => p with { SyncAccentWithSystem = false, AccentColorHex = normalized });
+    }
+
+    [RelayCommand]
+    private async Task ApplyCustomAccent()
+    {
+        var normalized = NormalizeAccentHex(CustomAccentInput);
+        if (normalized is null)
+        {
+            ShowToastAction?.Invoke("Enter a valid hex color (e.g. #9366FF)");
+            return;
+        }
+        CustomAccentInput = normalized;
+        await UpdatePreferencesAsync(p => p with { SyncAccentWithSystem = false, AccentColorHex = normalized });
+    }
+
+    [RelayCommand]
+    private Task ResetDefaultAccent()
+    {
+        CustomAccentInput = "#9366FF";
+        return UpdatePreferencesAsync(p => p with { SyncAccentWithSystem = false, AccentColorHex = "#9366FF" });
+    }
+
+    public async Task SetSystemAccentSyncAsync(bool sync)
+    {
+        await UpdatePreferencesAsync(p => p with { SyncAccentWithSystem = sync });
+        CustomAccentInput = ResolveEffectiveAccentHex(Preferences);
+    }
+
+    [RelayCommand]
+    private Task ToggleSystemAccentSync()
+        => SetSystemAccentSyncAsync(!Preferences.SyncAccentWithSystem);
+
+    private static string? NormalizeAccentHex(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        if (!trimmed.StartsWith('#')) trimmed = "#" + trimmed;
+        return Color.TryParse(trimmed, out var c) ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : null;
+    }
+
+    private string ResolveEffectiveAccentHex(UserPreferences prefs)
+    {
+        if (prefs.SyncAccentWithSystem)
+        {
+            var sysHex = _platform.GetSystemAccentHex();
+            if (!string.IsNullOrWhiteSpace(sysHex) && Color.TryParse(sysHex, out _))
+                return sysHex;
+        }
+        return !string.IsNullOrWhiteSpace(prefs.AccentColorHex) && Color.TryParse(prefs.AccentColorHex, out _)
+            ? prefs.AccentColorHex
+            : "#9366FF";
+    }
+
+    [RelayCommand]
+    private Task SelectMetadataFeed(string pluginId)
+        => string.Equals(Preferences.ActiveMetadataPluginId, pluginId, StringComparison.Ordinal)
+            ? RefreshHomeCatalogAsync()
+            : SetMetadataPluginAsync(pluginId);
 
     [RelayCommand]
     private Task SavePipedUrl()
@@ -1982,6 +2098,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public async Task SetMetadataPluginAsync(string pluginId)
     {
         _registry.ClearCache();
+        CatalogSections.Clear();
+        QuickPickTracks.Clear();
         await UpdatePreferencesAsync(p => p with { ActiveMetadataPluginId = pluginId });
         await LoadHomeCatalogAsync(forceRefresh: true);
     }
@@ -2003,6 +2121,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public Task SetAmoledBlackAsync(bool amoled)
         => UpdatePreferencesAsync(p => p with { AmoledBlack = amoled });
+
+    [RelayCommand]
+    private void ToggleDesktopMiniPlayer()
+    {
+        if (!IsDesktop) return;
+        var next = !IsDesktopMiniPlayer;
+        if (next)
+        {
+            IsNowPlayingOpen = false;
+            IsNowPlayingModalVisible = false;
+            IsLyricsViewOpen = false;
+        }
+        IsDesktopMiniPlayer = next;
+        _platform.SetMiniPlayerMode(next);
+    }
+
+    [RelayCommand]
+    private void ExpandFromMiniPlayer()
+    {
+        if (!IsDesktop) return;
+        IsDesktopMiniPlayer = false;
+        _platform.SetMiniPlayerMode(false);
+    }
 
     // Window Controls (Windows Desktop)
     [RelayCommand] private void MinimizeWindow() => _platform.MinimizeWindow();
@@ -2099,8 +2240,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsRoundedOrAdaptiveIcon));
         OnPropertyChanged(nameof(SplashIconCornerRadius));
         OnPropertyChanged(nameof(TitleIconCornerRadius));
+        OnPropertyChanged(nameof(IsSystemAccentSync));
 
-        if (Color.TryParse(prefs.AccentColorHex, out var accent))
+        var effectiveAccentHex = ResolveEffectiveAccentHex(prefs);
+        OnPropertyChanged(nameof(EffectiveAccentHex));
+        OnPropertyChanged(nameof(AccentStatusLabel));
+
+        AccentOptions.Clear();
+        foreach (var presetHex in PresetAccents)
+        {
+            if (Color.TryParse(presetHex, out var presetColor))
+            {
+                bool isSelected = !prefs.SyncAccentWithSystem &&
+                                  string.Equals(presetHex, effectiveAccentHex, StringComparison.OrdinalIgnoreCase);
+                AccentOptions.Add(new AccentOptionItem(presetHex, new SolidColorBrush(presetColor), isSelected));
+            }
+        }
+
+        if (Color.TryParse(effectiveAccentHex, out var accent))
         {
             var soft = Color.FromArgb(IsLightMode ? (byte)36 : (byte)44, accent.R, accent.G, accent.B);
             var glow = Color.FromArgb(IsLightMode ? (byte)56 : (byte)72, accent.R, accent.G, accent.B);
@@ -3189,6 +3346,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _platform.SystemAccentChanged -= OnPlatformSystemAccentChanged;
         _searchCts?.Cancel();
         _homeSearchCts?.Cancel();
         _lyricsCts?.Cancel();
@@ -3203,3 +3361,4 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 public sealed record RegionOption(string Code, string Name);
 public sealed record PreferenceItemOption(string Key, string DisplayName, bool IsSelected);
 public sealed record FolderEntryOption(string Name, string FullPath, bool IsParent);
+public sealed record AccentOptionItem(string Hex, IBrush Brush, bool IsSelected);

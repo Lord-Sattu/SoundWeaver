@@ -28,6 +28,8 @@ public static class MediaNotificationManager
     private static TantifyTrack? _lastTrack;
     private static bool _lastIsPlaying;
 
+    public static global::Android.Graphics.Bitmap? CurrentArtworkBitmap => _currentBitmap;
+
     public static void Initialize(Context context)
     {
         _appContext = context.ApplicationContext ?? context;
@@ -83,6 +85,7 @@ public static class MediaNotificationManager
             _lastTrack = null;
             _lastIsPlaying = false;
             Cancel(_appContext);
+            SoundWeaverWidgetProvider.UpdateAllWidgets(_appContext, null, false, null);
             return;
         }
 
@@ -106,6 +109,12 @@ public static class MediaNotificationManager
 
             var notificationManager = (NotificationManager?)_appContext.GetSystemService(Context.NotificationService);
             notificationManager?.Notify(NotificationId, notification);
+
+            var activeArt = _currentBitmap is not null && !string.IsNullOrWhiteSpace(_currentBitmapKey) &&
+                            _currentBitmapKey == (track.ArtworkUrl ?? track.LocalPath)
+                ? _currentBitmap
+                : null;
+            SoundWeaverWidgetProvider.UpdateAllWidgets(_appContext, track, isPlaying, activeArt);
 
             if (isPlaying)
             {
@@ -222,7 +231,7 @@ public static class MediaNotificationManager
                 : global::Android.Graphics.Color.ParseColor("#B3B3B3");
 
             var accentColor = global::Android.Graphics.Color.ParseColor("#9366FF");
-            if (Avalonia.Media.Color.TryParse(vm?.Preferences.AccentColorHex, out var avAccent))
+            if (Avalonia.Media.Color.TryParse(vm?.EffectiveAccentHex, out var avAccent))
             {
                 accentColor = global::Android.Graphics.Color.Rgb(avAccent.R, avAccent.G, avAccent.B);
             }

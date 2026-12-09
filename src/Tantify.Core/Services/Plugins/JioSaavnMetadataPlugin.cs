@@ -11,7 +11,7 @@ namespace Tantify.Core.Services.Plugins;
 /// regional Indian charts (Tamil, Telugu, etc.), and trending global feeds with
 /// direct high-bitrate 320kbps audio stream resolution.
 /// </summary>
-public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
+public sealed class JioSaavnMetadataPlugin : IMetadataPlugin, IPersonalizableMetadataPlugin
 {
     private readonly HttpClient _http;
     private const string ApiBase = "https://www.jiosaavn.com/api.php";
@@ -60,6 +60,8 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
         var ct = linkedCts.Token;
 
+        var liveBucket = (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 300);
+        var effectiveSeed = liveBucket + _refreshSeed;
         var sections = new List<CatalogSection>();
 
         // 1. Fetch official JioSaavn Top Charts (Hindi Top 50, Trending Today, Most Searched, etc.)
@@ -87,7 +89,7 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
                         var playlistTasks = new List<(string Id, string Title, string Subtitle, Task<IReadOnlyList<TantifyTrack>> Task)>();
                         if (allCharts.Count > 0)
                         {
-                            var start = _refreshSeed % allCharts.Count;
+                            var start = Math.Abs(effectiveSeed) % allCharts.Count;
                             for (int i = 0; i < Math.Min(3, allCharts.Count); i++)
                             {
                                 var pick = allCharts[(start + i) % allCharts.Count];
@@ -102,8 +104,9 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
                                 var tracks = await pt.Task;
                                 if (tracks.Count > 0)
                                 {
-                                    var rotated = _refreshSeed > 0 && tracks.Count > 3
-                                        ? tracks.Skip(_refreshSeed % 3).Concat(tracks.Take(_refreshSeed % 3)).ToList()
+                                    var rot = Math.Abs(effectiveSeed) % Math.Max(1, Math.Min(tracks.Count, 4));
+                                    var rotated = rot > 0
+                                        ? tracks.Skip(rot).Concat(tracks.Take(rot)).ToList()
                                         : tracks;
                                     chartSections.Add(new CatalogSection($"saavn-chart-{pt.Id}", WebUtility.HtmlDecode(pt.Title), rotated, pt.Subtitle));
                                 }
@@ -123,7 +126,7 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
             var featSections = new List<CatalogSection>();
             try
             {
-                var page = 1 + (_refreshSeed % 4);
+                var page = 1 + (Math.Abs(effectiveSeed) % 4);
                 var url = $"{ApiBase}?__call=content.getFeaturedPlaylists&_format=json&fetch_num=10&p={page}";
                 using var resp = await _http.GetAsync(url, ct);
                 if (resp.IsSuccessStatusCode)
@@ -163,9 +166,9 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
             return featSections;
         }, ct);
 
-        // 3. Rotating Discovery Queries driven by user language/genre + refresh seed so pull-to-refresh always discovers fresh tracks
-        var lang0 = SelectedLanguages.ElementAtOrDefault(_refreshSeed % Math.Max(1, SelectedLanguages.Count)) ?? "hindi";
-        var genre0 = SelectedGenres.ElementAtOrDefault(_refreshSeed % Math.Max(1, SelectedGenres.Count)) ?? "Bollywood";
+        // 3. Rotating Discovery Queries driven by user language/genre + live time bucket & refresh seed
+        var lang0 = SelectedLanguages.ElementAtOrDefault(Math.Abs(effectiveSeed) % Math.Max(1, SelectedLanguages.Count)) ?? "hindi";
+        var genre0 = SelectedGenres.ElementAtOrDefault(Math.Abs(effectiveSeed) % Math.Max(1, SelectedGenres.Count)) ?? "Bollywood";
         var queryPool = new (string Id, string Title, string Subtitle, string Query)[]
         {
             ("saavn-fresh-hits", "Fresh Chartbusters", "Top trending Hindi & Bollywood hits", "bollywood trending 2026"),
@@ -176,7 +179,7 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
             ("saavn-indie-unplugged", "Indie & Unplugged", "Acoustic sessions & indie discoveries", "indian indie unplugged")
         };
 
-        var idxA = (_refreshSeed * 2) % queryPool.Length;
+        var idxA = Math.Abs(effectiveSeed * 2) % queryPool.Length;
         var idxB = (idxA + 1) % queryPool.Length;
         var dynamicQueries = new[] { queryPool[idxA], queryPool[idxB] };
 
@@ -184,7 +187,7 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
         {
             try
             {
-                var page = 1 + (_refreshSeed % 3);
+                var page = 1 + (Math.Abs(effectiveSeed) % 3);
                 var res = await SearchPagedAsync(m.Query, 10, page, ct);
                 if (res.Tracks.Count == 0 && page > 1)
                     res = await SearchPagedAsync(m.Query, 10, 1, ct);
@@ -241,7 +244,7 @@ public sealed class JioSaavnMetadataPlugin : IMetadataPlugin
         {
             _cachedSections = sections;
             _cachedCountry = CountryCode;
-            _cacheExpiry = DateTimeOffset.UtcNow.AddMinutes(15);
+            _cacheExpiry = DateTimeOffset.UtcNow.AddMinutes(3);
         }
 
         return sections;

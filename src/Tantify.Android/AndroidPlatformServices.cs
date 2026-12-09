@@ -20,9 +20,57 @@ public sealed class AndroidPlatformServices : IPlatformServices
     public AndroidPlatformServices(Activity activity)
     {
         _activity = activity;
+        try
+        {
+            if (Avalonia.Application.Current?.PlatformSettings is { } ps)
+                ps.ColorValuesChanged += (_, _) => SystemAccentChanged?.Invoke(GetSystemAccentHex());
+        }
+        catch { }
     }
 
     public bool IsDesktop => false;
+    public event Action<string?>? SystemAccentChanged;
+
+    public void NotifySystemAccentChanged()
+        => SystemAccentChanged?.Invoke(GetSystemAccentHex());
+
+    public string? GetSystemAccentHex()
+    {
+        try
+        {
+            // Android 12+ Material You dynamic wallpaper accent
+            if (OperatingSystem.IsAndroidVersionAtLeast(31))
+            {
+                try
+                {
+                    int colorInt = _activity.GetColor(global::Android.Resource.Color.SystemAccent1500);
+                    var r = global::Android.Graphics.Color.GetRedComponent(colorInt);
+                    var g = global::Android.Graphics.Color.GetGreenComponent(colorInt);
+                    var b = global::Android.Graphics.Color.GetBlueComponent(colorInt);
+                    return $"#{r:X2}{g:X2}{b:X2}";
+                }
+                catch { }
+            }
+
+            // Fallback to Android theme colorAccent
+            var tv = new global::Android.Util.TypedValue();
+            if (_activity.Theme?.ResolveAttribute(global::Android.Resource.Attribute.ColorAccent, tv, true) == true &&
+                tv.Type >= global::Android.Util.DataType.FirstColorInt &&
+                tv.Type <= global::Android.Util.DataType.LastColorInt)
+            {
+                var r = global::Android.Graphics.Color.GetRedComponent(tv.Data);
+                var g = global::Android.Graphics.Color.GetGreenComponent(tv.Data);
+                var b = global::Android.Graphics.Color.GetBlueComponent(tv.Data);
+                return $"#{r:X2}{g:X2}{b:X2}";
+            }
+
+            var accent = Avalonia.Application.Current?.PlatformSettings?.GetColorValues().AccentColor1;
+            if (accent is { A: > 0 } c)
+                return $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        }
+        catch { }
+        return null;
+    }
 
     public Task<string?> PickFolderAsync(string title)
     {
@@ -537,6 +585,7 @@ public sealed class AndroidPlatformServices : IPlatformServices
         catch { }
     }
 
+    public void SetMiniPlayerMode(bool enabled) { }
     public void MinimizeWindow() { }
     public void ToggleMaximizeWindow() { }
     public void CloseWindow() => _activity.Finish();

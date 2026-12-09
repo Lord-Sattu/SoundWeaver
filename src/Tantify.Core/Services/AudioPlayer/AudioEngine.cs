@@ -132,8 +132,10 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine, IEffectsAudi
         _player.Playing += (_, _) =>
         {
             if (_disposed) return;
+            _lastCachePercent = 100f;
             BufferingChanged?.Invoke(false);
             PlayingChanged?.Invoke(true);
+            EmitBufferedEstimate();
         };
         _player.Paused += (_, _) =>
         {
@@ -141,7 +143,11 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine, IEffectsAudi
         };
         _player.Stopped += (_, _) =>
         {
-            if (!_disposed) PlayingChanged?.Invoke(false);
+            if (!_disposed)
+            {
+                BufferingChanged?.Invoke(false);
+                PlayingChanged?.Invoke(false);
+            }
         };
         // Offload error and EndReached off LibVLC's native event-manager thread:
         // calling MediaPlayer.Play/Stop/Seek synchronously inside LibVLC callbacks deadlocks native LibVLC mutexes.
@@ -234,7 +240,7 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine, IEffectsAudi
         }
         var lenMs = Math.Max(1L, _player.Length);
         var posRatio = Math.Clamp(_player.Time / (double)lenMs, 0.0, 1.0);
-        var lookaheadRatio = Math.Clamp(4500.0 / lenMs, 0.02, 0.14) * (_lastCachePercent / 100.0);
+        var lookaheadRatio = Math.Clamp(14000.0 / lenMs, 0.04, 0.20) * (_lastCachePercent / 100.0);
         BufferedFractionChanged?.Invoke(Math.Clamp(posRatio + lookaheadRatio, posRatio, 1.0));
     }
     public bool SupportsRealtimeReverbAndPitch => _waveOutSink is not null;
@@ -333,6 +339,7 @@ public sealed class LibVlcAudioEngine : IErrorReportingAudioEngine, IEffectsAudi
 
                 var oldMedia = _currentMedia;
                 _currentMedia = media;
+                BufferingChanged?.Invoke(true);
                 _player.Play(media);
                 ApplyRealtimeEqualizerAndSpeedLocked(fx);
                 try { oldMedia?.Dispose(); } catch { }
@@ -815,7 +822,7 @@ public sealed class TantifyAudioPlayer : IDisposable
 
             if (nonce != _playRequestNonce || ct.IsCancellationRequested) return;
 
-            Emit(_snapshot with { CurrentSourcedTrack = sourced, IsResolving = false });
+            Emit(_snapshot with { CurrentSourcedTrack = sourced, IsResolving = false, IsBuffering = true });
             await _engine.OpenAndPlayAsync(sourced.PlayableUri);
             if (nonce != _playRequestNonce || ct.IsCancellationRequested) return;
 
@@ -829,7 +836,7 @@ public sealed class TantifyAudioPlayer : IDisposable
         catch (Exception ex)
         {
             if (nonce != _playRequestNonce) return;
-            Emit(_snapshot with { IsResolving = false, IsPlaying = false, ErrorMessage = ex.Message });
+            Emit(_snapshot with { IsResolving = false, IsBuffering = false, IsPlaying = false, ErrorMessage = ex.Message });
         }
     }
 

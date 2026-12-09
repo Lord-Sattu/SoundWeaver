@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:ctrl="using:Tantify.UI.Controls"
               x:Class="Tantify.UI.App"
               RequestedThemeVariant="Dark">
   <Application.Resources>
@@ -458,93 +459,20 @@
       <Setter Property="CornerRadius" Value="6" />
     </Style>
 
-    <!-- Modern Gradient Progress & Volume Bar (Pixel-Aligned Seek + Buffer Track) -->
+    <!-- Fallback Slider.playerSeek styling (aligned with FluentTheme Track) -->
     <Style Selector="Slider.playerSeek">
-      <Setter Property="Height" Value="32" />
-      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinHeight" Value="30" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="Margin" Value="0" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Foreground" Value="{DynamicResource TantifyAccentBrush}" />
-      <Setter Property="Template">
-        <ControlTemplate TargetType="Slider">
-          <Grid Background="Transparent" Height="32" VerticalAlignment="Center">
-            <Track Name="PART_Track"
-                   Orientation="Horizontal"
-                   Minimum="{TemplateBinding Minimum}"
-                   Maximum="{TemplateBinding Maximum}"
-                   Value="{TemplateBinding Value, Mode=TwoWay}"
-                   IsDirectionReversed="{TemplateBinding IsDirectionReversed}"
-                   VerticalAlignment="Center">
-              <Track.DecreaseButton>
-                <RepeatButton Name="PART_DecreaseButton"
-                              Focusable="False"
-                              Background="{DynamicResource TantifyProgressGradient}"
-                              BorderThickness="0"
-                              Padding="0"
-                              Height="5"
-                              MinHeight="5"
-                              CornerRadius="2.5,0,0,2.5"
-                              VerticalAlignment="Center">
-                  <RepeatButton.Template>
-                    <ControlTemplate TargetType="RepeatButton">
-                      <Border Height="{TemplateBinding Height}"
-                              CornerRadius="{TemplateBinding CornerRadius}"
-                              Background="{TemplateBinding Background}"
-                              VerticalAlignment="Center" />
-                    </ControlTemplate>
-                  </RepeatButton.Template>
-                </RepeatButton>
-              </Track.DecreaseButton>
-              <Track.IncreaseButton>
-                <RepeatButton Name="PART_IncreaseButton"
-                              Focusable="False"
-                              Background="{DynamicResource TantifySeekTrackBgBrush}"
-                              BorderThickness="0"
-                              Padding="0"
-                              Height="5"
-                              MinHeight="5"
-                              CornerRadius="0,2.5,2.5,0"
-                              VerticalAlignment="Center">
-                  <RepeatButton.Template>
-                    <ControlTemplate TargetType="RepeatButton">
-                      <Border Height="{TemplateBinding Height}"
-                              CornerRadius="{TemplateBinding CornerRadius}"
-                              Background="{TemplateBinding Background}"
-                              VerticalAlignment="Center" />
-                    </ControlTemplate>
-                  </RepeatButton.Template>
-                </RepeatButton>
-              </Track.IncreaseButton>
-              <Thumb Name="PART_Thumb"
-                     Width="14"
-                     Height="14"
-                     Background="{DynamicResource TantifyAccentBrush}"
-                     BorderBrush="#FFFFFF"
-                     BorderThickness="2"
-                     CornerRadius="7"
-                     VerticalAlignment="Center">
-                <Thumb.Template>
-                  <ControlTemplate TargetType="Thumb">
-                    <Border Width="{TemplateBinding Width}"
-                            Height="{TemplateBinding Height}"
-                            CornerRadius="{TemplateBinding CornerRadius}"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" />
-                  </ControlTemplate>
-                </Thumb.Template>
-                <Thumb.Transitions>
-                  <Transitions>
-                    <DoubleTransition Property="Width" Duration="0:0:0.1" />
-                    <DoubleTransition Property="Height" Duration="0:0:0.1" />
-                  </Transitions>
-                </Thumb.Transitions>
-              </Thumb>
-            </Track>
-          </Grid>
-        </ControlTemplate>
-      </Setter>
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Slider.playerSeek /template/ Track#PART_Track">
+      <Setter Property="Height" Value="5" />
+      <Setter Property="MinHeight" Value="5" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Slider.playerSeek /template/ RepeatButton#PART_DecreaseButton">
       <Setter Property="Background" Value="{DynamicResource TantifyProgressGradient}" />
@@ -558,9 +486,43 @@
       <Setter Property="CornerRadius" Value="0,2.5,2.5,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="Slider.playerSeekWithBuffer /template/ RepeatButton#PART_IncreaseButton">
-      <Setter Property="Background" Value="Transparent" />
+    <Style Selector="Slider.playerSeek /template/ Thumb#PART_Thumb">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Background" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="BorderBrush" Value="#FFFFFF" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- Unified YouTube-Style 3-Layer Seek Bar (Blank Track, Song Loaded, Current Progress) -->
+    <Style Selector="ctrl|BufferedSeekBar.playerSeek">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="TrackHeight" Value="5" />
+      <Setter Property="ThumbSize" Value="14" />
+      <Setter Property="ShowThumb" Value="True" />
+      <Setter Property="IsInteractive" Value="True" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TrackBackground" Value="{DynamicResource TantifySeekTrackBgBrush}" />
+      <Setter Property="BufferedBrush" Value="{DynamicResource TantifyPreloadTrackBrush}" />
+      <Setter Property="ProgressBrush" Value="{DynamicResource TantifyProgressGradient}" />
+      <Setter Property="ThumbBrush" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="ThumbBorderBrush" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="ctrl|BufferedSeekBar.miniSeek">
+      <Setter Property="Height" Value="3" />
+      <Setter Property="TrackHeight" Value="3" />
+      <Setter Property="ShowThumb" Value="False" />
+      <Setter Property="IsInteractive" Value="False" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TrackBackground" Value="{DynamicResource TantifySeekTrackBgBrush}" />
+      <Setter Property="BufferedBrush" Value="{DynamicResource TantifyPreloadTrackBrush}" />
+      <Setter Property="ProgressBrush" Value="{DynamicResource TantifyAccentBrush}" />
+    </Style>
+
     <Style Selector="Slider.playerSeek:pointerover /template/ Thumb#PART_Thumb, Slider.playerSeek:pressed /template/ Thumb#PART_Thumb">
       <Setter Property="Width" Value="18" />
       <Setter Property="Height" Value="18" />
@@ -642,18 +604,6 @@
 
     <Style Selector="ProgressBar">
       <Setter Property="Foreground" Value="{DynamicResource TantifyProgressGradient}" />
-    </Style>
-    <Style Selector="ProgressBar.preloadTrack">
-      <Setter Property="Height" Value="5" />
-      <Setter Property="MinHeight" Value="5" />
-      <Setter Property="MinWidth" Value="0" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="CornerRadius" Value="2.5" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="Background" Value="{DynamicResource TantifySeekTrackBgBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource TantifyPreloadTrackBrush}" />
-      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <!-- ====================================================================== -->
@@ -895,6 +845,34 @@
     <Style Selector="Button.bottomTab.active TextBlock.bottomTabLabel">
       <Setter Property="Foreground" Value="{DynamicResource TantifyTextBrush}" />
       <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+
+    <!-- Play/Pause Concentric Track Loading Spinner -->
+    <Style Selector="Ellipse.playSpinnerTrack">
+      <Setter Property="Stroke" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="Opacity" Value="0.22" />
+    </Style>
+    <Style Selector="Arc.playSpinner">
+      <Setter Property="StartAngle" Value="-90" />
+      <Setter Property="SweepAngle" Value="105" />
+      <Setter Property="Stroke" Value="{DynamicResource TantifyAccentBrush}" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+      <Setter Property="RenderTransform">
+        <RotateTransform Angle="0" />
+      </Setter>
+    </Style>
+    <Style Selector="Arc.playSpinner.spinning">
+      <Style.Animations>
+        <Animation Duration="0:0:0.9" IterationCount="INFINITE">
+          <KeyFrame Cue="0%">
+            <Setter Property="RotateTransform.Angle" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="RotateTransform.Angle" Value="360" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
     </Style>
   </Application.Styles>
 </Application>

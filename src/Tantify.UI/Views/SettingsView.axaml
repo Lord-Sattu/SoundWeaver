@@ -346,6 +346,101 @@
 
           <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
 
+          <!-- Accent Color (Default #9366FF, System Auto-Sync, or Explicit Choice) -->
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="Accent Color" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <Border Background="{DynamicResource TantifyAccentSoftBrush}"
+                          CornerRadius="10"
+                          Padding="8,2"
+                          VerticalAlignment="Center">
+                    <TextBlock Text="{Binding AccentStatusLabel}"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TantifyAccentBrush}" />
+                  </Border>
+                </StackPanel>
+                <TextBlock Text="Sync automatically with Windows / Android Material You accent, or pick your own color"
+                           FontSize="12"
+                           Foreground="{DynamicResource TantifyMutedTextBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1"
+                            IsChecked="{Binding IsSystemAccentSync, Mode=OneWay}"
+                            IsCheckedChanged="OnSystemAccentSyncChanged" />
+            </Grid>
+
+            <WrapPanel Orientation="Horizontal">
+              <ItemsControl ItemsSource="{Binding AccentOptions}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AccentOptionItem">
+                    <Button Classes="flatBtn"
+                            Padding="0"
+                            Margin="0,0,8,8"
+                            Width="34"
+                            Height="34"
+                            CornerRadius="17"
+                            Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SetAccentColorCommand}"
+                            CommandParameter="{Binding Hex}"
+                            ToolTip.Tip="{Binding Hex}">
+                      <Panel Width="34" Height="34">
+                        <Border Width="34"
+                                Height="34"
+                                CornerRadius="17"
+                                BorderBrush="{DynamicResource TantifyTextBrush}"
+                                BorderThickness="2"
+                                IsVisible="{Binding IsSelected}" />
+                        <Border Width="28"
+                                Height="28"
+                                CornerRadius="14"
+                                Background="{Binding Brush}"
+                                BorderBrush="{DynamicResource TantifyBorderBrush}"
+                                BorderThickness="1"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                          <Border Width="9"
+                                  Height="9"
+                                  CornerRadius="4.5"
+                                  Background="#FFFFFF"
+                                  IsVisible="{Binding IsSelected}"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center" />
+                        </Border>
+                      </Panel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </WrapPanel>
+
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0"
+                       Text="{Binding CustomAccentInput, Mode=TwoWay}"
+                       PlaceholderText="#9366FF" />
+              <Button Grid.Column="1"
+                      Classes="accent"
+                      Padding="12,7"
+                      Command="{Binding ApplyCustomAccentCommand}">
+                <TextBlock Text="Apply Hex" FontSize="12" />
+              </Button>
+              <Button Grid.Column="2"
+                      Classes="pill"
+                      Padding="12,7"
+                      Command="{Binding ResetDefaultAccentCommand}">
+                <TextBlock Text="Default" FontSize="12" />
+              </Button>
+            </Grid>
+          </StackPanel>
+
+          <Separator Background="{DynamicResource TantifyBorderBrush}" Height="1" />
+
           <!-- Adaptive & Launcher Icon Presets -->
           <StackPanel Spacing="10">
             <StackPanel Spacing="2">

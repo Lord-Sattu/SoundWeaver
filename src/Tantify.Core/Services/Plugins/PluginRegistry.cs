@@ -22,6 +22,7 @@ public sealed class PluginRegistry
         [
             defaultMetadata ?? new JioSaavnMetadataPlugin(),
             new SpotifyChartsMetadataPlugin(),
+            new YouTubeMusicMetadataPlugin(),
             new ItunesDeezerMetadataPlugin(),
             new AppleRssMetadataPlugin(),
             new MusicBrainzMetadataPlugin()
@@ -368,7 +369,7 @@ public sealed class PluginRegistry
 
     public void UpdatePersonalization(string countryCode, IReadOnlyList<string> languages, IReadOnlyList<string> genres)
     {
-        foreach (var plugin in _metadataPlugins.OfType<JioSaavnMetadataPlugin>())
+        foreach (var plugin in _metadataPlugins.OfType<IPersonalizableMetadataPlugin>())
         {
             plugin.CountryCode = countryCode;
             plugin.SelectedLanguages = languages;

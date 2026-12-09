@@ -47,7 +47,7 @@ public partial class NowPlayingView : UserControl
     {
         for (var cur = source as Visual; cur is not null; cur = cur.GetVisualParent())
         {
-            if (cur is Slider || cur is ComboBox || cur is ToggleSwitch || cur is ScrollBar || cur is Thumb || cur is Controls.SpatialPositionPad)
+            if (cur is Slider || cur is Controls.BufferedSeekBar || cur is ComboBox || cur is ToggleSwitch || cur is ScrollBar || cur is Thumb || cur is Controls.SpatialPositionPad)
                 return true;
         }
         return false;
@@ -237,82 +237,13 @@ public partial class NowPlayingView : UserControl
         _scrollAnimTimer.Start();
     }
 
-    private Slider? _activeSeekSlider;
-
-    private void AttachSeekSlider(Slider? slider)
+    private void AttachSeekSlider(Controls.BufferedSeekBar? bar)
     {
-        if (slider is null) return;
-        slider.AddHandler(InputElement.PointerPressedEvent, OnSeekSliderPointerPressed, RoutingStrategies.Tunnel);
-        slider.AddHandler(InputElement.PointerMovedEvent, OnSeekSliderPointerMoved, RoutingStrategies.Tunnel);
-        slider.AddHandler(InputElement.PointerReleasedEvent, OnSeekSliderPointerReleased, RoutingStrategies.Tunnel);
-        slider.AddHandler(InputElement.PointerCaptureLostEvent, OnSeekSliderCaptureLost, RoutingStrategies.Tunnel);
-    }
-
-    private static double ComputeSeekSeconds(Slider slider, Point pos)
-    {
-        const double thumbPad = 7.0;
-        var usable = Math.Max(1.0, slider.Bounds.Width - thumbPad * 2.0);
-        var ratio = Math.Clamp((pos.X - thumbPad) / usable, 0.0, 1.0);
-        return ratio * Math.Max(1.0, slider.Maximum);
-    }
-
-    private void OnSeekSliderPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (sender is Slider slider && Vm is not null)
-        {
-            var pt = e.GetCurrentPoint(slider);
-            if (!pt.Properties.IsLeftButtonPressed && e.Pointer.Type == PointerType.Mouse) return;
-            if (slider.Bounds.Width > 0 && slider.Maximum > 0)
-            {
-                _activeSeekSlider = slider;
-                e.Pointer.Capture(slider);
-                e.PreventGestureRecognition();
-                e.Handled = true;
-                Vm.BeginScrub(ComputeSeekSeconds(slider, pt.Position));
-            }
-        }
-    }
-
-    private void OnSeekSliderPointerMoved(object? sender, PointerEventArgs e)
-    {
-        if (sender is Slider slider && ReferenceEquals(_activeSeekSlider, slider) && Vm is not null)
-        {
-            var pt = e.GetCurrentPoint(slider);
-            if (slider.Bounds.Width > 0 && slider.Maximum > 0)
-            {
-                e.PreventGestureRecognition();
-                e.Handled = true;
-                Vm.UpdateScrub(ComputeSeekSeconds(slider, pt.Position));
-            }
-        }
-    }
-
-    private void OnSeekSliderPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (sender is Slider slider && ReferenceEquals(_activeSeekSlider, slider) && Vm is not null)
-        {
-            _activeSeekSlider = null;
-            e.Pointer.Capture(null);
-            e.Handled = true;
-            var pt = e.GetCurrentPoint(slider);
-            if (slider.Bounds.Width > 0 && slider.Maximum > 0)
-            {
-                Vm.CommitScrub(ComputeSeekSeconds(slider, pt.Position));
-            }
-            else
-            {
-                Vm.CancelScrub();
-            }
-        }
-    }
-
-    private void OnSeekSliderCaptureLost(object? sender, PointerCaptureLostEventArgs e)
-    {
-        if (sender is Slider slider && ReferenceEquals(_activeSeekSlider, slider))
-        {
-            _activeSeekSlider = null;
-            Vm?.CancelScrub();
-        }
+        if (bar is null) return;
+        bar.ScrubStarted += s => Vm?.BeginScrub(s);
+        bar.ScrubUpdated += s => Vm?.UpdateScrub(s);
+        bar.ScrubCommitted += s => Vm?.CommitScrub(s);
+        bar.ScrubCanceled += () => Vm?.CancelScrub();
     }
 
     private void OnLyricsTabClicked(object? sender, RoutedEventArgs e)

@@ -61,6 +61,12 @@ public sealed class MainActivity : AvaloniaMainActivity
         if (_backCallback is not null)
             _backCallback.Enabled = true;
 
+        _platformServices?.NotifySystemAccentChanged();
+        if (App.CurrentMainViewModel is { } activeVm)
+        {
+            SoundWeaverWidgetProvider.UpdateAllWidgets(this, activeVm.CurrentTrack, activeVm.IsPlaying, MediaNotificationManager.CurrentArtworkBitmap);
+        }
+
         if (!_permissionsRequested)
         {
             _permissionsRequested = true;

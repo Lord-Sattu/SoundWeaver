@@ -47,6 +47,7 @@ public sealed record UserPreferences
     public AppThemeMode ThemeMode { get; init; } = AppThemeMode.System;
     public AppIconPreset IconPreset { get; init; } = AppIconPreset.Adaptive;
     public bool AmoledBlack { get; init; }
+    public bool SyncAccentWithSystem { get; init; }
     public string AccentColorHex { get; init; } = "#9366FF";
     public AudioQuality StreamingQuality { get; init; } = AudioQuality.High;
     public AudioQuality DownloadQuality { get; init; } = AudioQuality.Lossless;

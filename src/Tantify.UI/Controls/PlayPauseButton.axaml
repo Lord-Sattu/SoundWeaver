@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:Tantify.UI.Controls"
+             x:Class="Tantify.UI.Controls.PlayPauseButton"
+             x:Name="Root"
+             x:DataType="ctrl:PlayPauseButton"
+             Width="{Binding #Root.ButtonSize}"
+             Height="{Binding #Root.ButtonSize}"
+             ClipToBounds="False">
+  <Panel ClipToBounds="False"
+         Width="{Binding #Root.ButtonSize}"
+         Height="{Binding #Root.ButtonSize}">
+    <!-- Concentric subtle track halo visible while resolving/buffering -->
+    <Ellipse Classes="playSpinnerTrack"
+             Width="{Binding #Root.RingSize}"
+             Height="{Binding #Root.RingSize}"
+             Margin="-12"
+             StrokeThickness="{Binding #Root.RingThickness}"
+             HorizontalAlignment="Center"
+             VerticalAlignment="Center"
+             IsHitTestVisible="False"
+             IsVisible="{Binding #Root.IsLoading}" />
+
+    <!-- Rotating arc indicator visible while resolving/buffering -->
+    <Arc Classes="playSpinner"
+         Classes.spinning="{Binding #Root.IsLoading}"
+         Width="{Binding #Root.RingSize}"
+         Height="{Binding #Root.RingSize}"
+         Margin="-12"
+         StrokeThickness="{Binding #Root.RingThickness}"
+         HorizontalAlignment="Center"
+         VerticalAlignment="Center"
+         IsHitTestVisible="False"
+         IsVisible="{Binding #Root.IsLoading}" />
+
+    <Button Classes="accent circlePlay"
+            Width="{Binding #Root.ButtonSize}"
+            Height="{Binding #Root.ButtonSize}"
+            CornerRadius="{Binding #Root.ButtonCornerRadius}"
+            Padding="0"
+            Command="{Binding #Root.Command}"
+            ToolTip.Tip="Play / Pause">
+      <Panel>
+        <PathIcon Data="{StaticResource IconPause}"
+                  Width="{Binding #Root.IconSize}"
+                  Height="{Binding #Root.IconSize}"
+                  Foreground="{DynamicResource TantifyAccentOnBrush}"
+                  IsVisible="{Binding #Root.IsPlaying}" />
+        <PathIcon Data="{StaticResource IconPlay}"
+                  Width="{Binding #Root.IconSize}"
+                  Height="{Binding #Root.IconSize}"
+                  Margin="{Binding #Root.PlayIconMargin}"
+                  Foreground="{DynamicResource TantifyAccentOnBrush}"
+                  IsVisible="{Binding !#Root.IsPlaying}" />
+      </Panel>
+    </Button>
+  </Panel>
+</UserControl>

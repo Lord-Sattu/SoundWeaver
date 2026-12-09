@@ -55,3 +55,10 @@ public interface IMetadataPlugin
 
     void ClearCache() { }
 }
+
+public interface IPersonalizableMetadataPlugin
+{
+    string CountryCode { get; set; }
+    IReadOnlyList<string> SelectedLanguages { get; set; }
+    IReadOnlyList<string> SelectedGenres { get; set; }
+}

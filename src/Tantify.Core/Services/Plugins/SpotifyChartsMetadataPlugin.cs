@@ -7,7 +7,7 @@ namespace Tantify.Core.Services.Plugins;
 /// Live real-time Spotify Charts & Discovery catalog provider using Spotify's
 /// public charts feed combined with keyless track search fallback.
 /// </summary>
-public sealed class SpotifyChartsMetadataPlugin : IMetadataPlugin
+public sealed class SpotifyChartsMetadataPlugin : IMetadataPlugin, IPersonalizableMetadataPlugin
 {
     private readonly HttpClient _http;
     private readonly ItunesDeezerMetadataPlugin _searchFallback;
@@ -28,6 +28,10 @@ public sealed class SpotifyChartsMetadataPlugin : IMetadataPlugin
     public string Description => "Live Spotify Global charts and dynamically rotating music discovery feeds.";
     public string Version => "1.0.0";
 
+    public string CountryCode { get; set; } = "in";
+    public IReadOnlyList<string> SelectedLanguages { get; set; } = ["hindi", "english", "punjabi"];
+    public IReadOnlyList<string> SelectedGenres { get; set; } = ["Bollywood", "Pop", "Punjabi", "Indie"];
+
     public void ClearCache()
     {
         _refreshCount++;
@@ -41,13 +45,17 @@ public sealed class SpotifyChartsMetadataPlugin : IMetadataPlugin
         CancellationToken cancellationToken = default)
     {
         var cc = string.IsNullOrWhiteSpace(countryCode) ? "in" : countryCode.Trim().ToLowerInvariant();
+        CountryCode = cc;
         if (_cachedSections is not null && DateTimeOffset.UtcNow < _cacheExpiry && _cachedCountry == cc)
         {
             return _cachedSections;
         }
 
         var sections = new List<CatalogSection>();
-        var shift = _refreshCount;
+        var liveBucket = (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 300);
+        var shift = liveBucket + _refreshCount;
+        var lang0 = SelectedLanguages.ElementAtOrDefault(Math.Abs(shift) % Math.Max(1, SelectedLanguages.Count)) ?? "english";
+        var genre0 = SelectedGenres.ElementAtOrDefault(Math.Abs(shift) % Math.Max(1, SelectedGenres.Count)) ?? "Pop";
 
         // 1. Live Spotify Global Weekly Charts
         try
@@ -106,20 +114,21 @@ public sealed class SpotifyChartsMetadataPlugin : IMetadataPlugin
         }
         catch { }
 
-        // 2. Rotating Fresh Discovery Moods / Regional Picks
+        // 2. Rotating Fresh Discovery Moods / Regional Picks driven by Languages, Genres & live bucket
         var moodPools = new (string Id, string Title, string Subtitle, string Query)[]
         {
             ("spotify-mood-chill", "Spotify Chill & Late Night", "Smooth acoustic, lo-fi & evening vibes", "chill pop acoustic hits"),
             ("spotify-mood-workout", "Spotify Energy Boost", "High-tempo dance, pop & workout bangers", "dance pop workout hits"),
             ("spotify-mood-indie", "Spotify Indie Spotlight", "Fresh independent releases & alt favorites", "indie pop fresh finds"),
             ("spotify-mood-bollywood", "Desi Hits Radar", "Trending Bollywood & Punjabi favorites", "bollywood punjabi top hits"),
+            ("spotify-mood-lang", $"Spotify {genre0} Mix", $"Personalized {genre0} & {lang0} picks", $"{lang0} {genre0} top hits"),
             ("spotify-mood-synth", "Electronic & Synth Mix", "Modern electronic, house & melodic grooves", "melodic house electronic hits"),
             ("spotify-mood-throwback", "Timeless Rewind", "Iconic global hits & fan favorites", "all time greatest pop hits")
         };
 
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 3; i++)
         {
-            var pick = moodPools[(shift + i * 2) % moodPools.Length];
+            var pick = moodPools[Math.Abs(shift + i * 2) % moodPools.Length];
             try
             {
                 var res = await _searchFallback.SearchAsync(pick.Query, 12, cancellationToken);
@@ -138,7 +147,7 @@ public sealed class SpotifyChartsMetadataPlugin : IMetadataPlugin
         {
             _cachedSections = sections;
             _cachedCountry = cc;
-            _cacheExpiry = DateTimeOffset.UtcNow.AddMinutes(10);
+            _cacheExpiry = DateTimeOffset.UtcNow.AddMinutes(3);
         }
 
         return sections;

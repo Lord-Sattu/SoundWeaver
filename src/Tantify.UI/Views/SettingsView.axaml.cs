@@ -81,6 +81,16 @@ public partial class SettingsView : UserControl
         }
     }
 
+    private void OnSystemAccentSyncChanged(object? sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleSwitch ts && Vm is not null)
+        {
+            var next = ts.IsChecked ?? false;
+            if (Vm.Preferences.SyncAccentWithSystem != next)
+                _ = Vm.SetSystemAccentSyncAsync(next);
+        }
+    }
+
     private void OnRemoveFolderClicked(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { DataContext: string folder })

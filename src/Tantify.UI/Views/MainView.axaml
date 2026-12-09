@@ -2,6 +2,7 @@
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
               xmlns:vm="using:Tantify.UI.ViewModels"
               xmlns:views="using:Tantify.UI.Views"
+              xmlns:ctrl="using:Tantify.UI.Controls"
               xmlns:conv="using:Tantify.UI.Converters"
               xmlns:svc="using:Tantify.UI.Services"
               x:Class="Tantify.UI.Views.MainView"
@@ -22,7 +23,7 @@
               Background="{DynamicResource TantifySidebarBrush}"
               BorderBrush="{DynamicResource TantifyBorderBrush}"
               BorderThickness="0,0,0,1">
-        <Grid ColumnDefinitions="*,46,46,46">
+        <Grid ColumnDefinitions="*,46,46,46,46">
           <!-- Draggable Brand Area ONLY -->
           <Border Grid.Column="0"
                   Background="Transparent"
@@ -42,14 +43,17 @@
             </StackPanel>
           </Border>
 
-          <!-- Caption Buttons OUTSIDE TitleBar drag role -->
-          <Button Grid.Column="1" Classes="winBtn" Click="OnMinimizeClicked" ToolTip.Tip="Minimize">
+          <!-- Caption & MiniPlayer Buttons OUTSIDE TitleBar drag role -->
+          <Button Grid.Column="1" Classes="winBtn" Command="{Binding ToggleDesktopMiniPlayerCommand}" ToolTip.Tip="Mini Player">
+            <PathIcon Data="{StaticResource IconMiniPlayer}" Width="14" Height="14" />
+          </Button>
+          <Button Grid.Column="2" Classes="winBtn" Click="OnMinimizeClicked" ToolTip.Tip="Minimize">
             <PathIcon Data="{StaticResource IconWinMinimize}" Width="11" Height="11" />
           </Button>
-          <Button Grid.Column="2" Classes="winBtn" Click="OnMaximizeClicked" ToolTip.Tip="Maximize / Restore">
+          <Button Grid.Column="3" Classes="winBtn" Click="OnMaximizeClicked" ToolTip.Tip="Maximize / Restore">
             <PathIcon Data="{StaticResource IconWinMaximize}" Width="11" Height="11" />
           </Button>
-          <Button Grid.Column="3" Classes="winBtn winBtnClose" Click="OnCloseClicked" ToolTip.Tip="Close">
+          <Button Grid.Column="4" Classes="winBtn winBtnClose" Click="OnCloseClicked" ToolTip.Tip="Close">
             <PathIcon Data="{StaticResource IconWinClose}" Width="11" Height="11" />
           </Button>
         </Grid>
@@ -212,19 +216,12 @@
                   <PathIcon Data="{StaticResource IconPrev}" Width="19" Height="19" />
                 </Button>
 
-                <!-- YouTube/Spotify Center Circular Play/Pause Button -->
-                <Button Classes="accent circlePlay"
-                        Width="44"
-                        Height="44"
-                        CornerRadius="22"
-                        Padding="0"
-                        Command="{Binding TogglePlayPauseCommand}"
-                        ToolTip.Tip="Play / Pause">
-                  <Panel>
-                    <PathIcon Data="{StaticResource IconPause}" Width="20" Height="20" Foreground="{DynamicResource TantifyAccentOnBrush}" IsVisible="{Binding IsPlaying}" />
-                    <PathIcon Data="{StaticResource IconPlay}" Width="20" Height="20" Margin="2,0,0,0" Foreground="{DynamicResource TantifyAccentOnBrush}" IsVisible="{Binding !IsPlaying}" />
-                  </Panel>
-                </Button>
+                <!-- YouTube/Spotify Center Circular Play/Pause Button with Loading Ring -->
+                <ctrl:PlayPauseButton ButtonSize="44"
+                                      IconSize="20"
+                                      IsPlaying="{Binding IsPlaying}"
+                                      IsLoading="{Binding IsTrackLoading}"
+                                      Command="{Binding TogglePlayPauseCommand}" />
 
                 <Button Classes="iconBtn" Width="34" Height="34" Command="{Binding NextCommand}" ToolTip.Tip="Next">
                   <PathIcon Data="{StaticResource IconNext}" Width="19" Height="19" />
@@ -266,20 +263,13 @@
                            Foreground="{DynamicResource TantifyMutedTextBrush}"
                            HorizontalAlignment="Right"
                            VerticalAlignment="Center" />
-                <Grid Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center">
-                  <ProgressBar Classes="preloadTrack"
-                               Minimum="0"
-                               Maximum="{Binding DurationSeconds}"
-                               Value="{Binding BufferedSeconds}"
-                               IsHitTestVisible="False" />
-                  <Slider x:Name="DesktopBottomSeek"
-                          Classes="playerSeek playerSeekWithBuffer"
-                          Minimum="0"
-                          Maximum="{Binding DurationSeconds}"
-                          Value="{Binding PositionSeconds}"
-                          HorizontalAlignment="Stretch"
-                          VerticalAlignment="Center" />
-                </Grid>
+                <ctrl:BufferedSeekBar x:Name="DesktopBottomSeek"
+                                      Grid.Column="1"
+                                      Classes="playerSeek"
+                                      Minimum="0"
+                                      Maximum="{Binding DurationSeconds}"
+                                      BufferedValue="{Binding BufferedSeconds}"
+                                      Value="{Binding PositionSeconds}" />
                 <TextBlock Grid.Column="2"
                            Text="{Binding DurationText}"
                            FontSize="11.5"
@@ -290,8 +280,8 @@
               </Grid>
             </Grid>
 
-            <!-- Right: Equalizer + Lyrics + Queue + Volume + Fullscreen (Fixed Right Column) -->
-            <Grid Grid.Column="2" ColumnDefinitions="*,36,36,36,34,82,34" ColumnSpacing="4" VerticalAlignment="Center">
+            <!-- Right: Equalizer + Lyrics + Queue + Volume + MiniPlayer + Fullscreen -->
+            <Grid Grid.Column="2" ColumnDefinitions="*,34,34,34,32,76,34,34" ColumnSpacing="2" VerticalAlignment="Center">
               <!-- Equalizer / Sound FX Button -->
               <Button Grid.Column="1"
                       Classes="iconBtn"
@@ -335,17 +325,23 @@
                 </Panel>
               </Button>
 
-              <Slider Grid.Column="5"
-                      Classes="playerSeek"
-                      Width="80"
-                      Minimum="0"
-                      Maximum="1"
-                      Value="{Binding Volume}"
-                      VerticalAlignment="Center"
-                      PointerPressed="OnVolumeSeekPressed"
-                      PointerMoved="OnVolumeSeekMoved" />
+              <ctrl:BufferedSeekBar x:Name="DesktopVolumeSeek"
+                                    Grid.Column="5"
+                                    Classes="playerSeek"
+                                    Width="74"
+                                    Height="28"
+                                    TrackHeight="5"
+                                    ThumbSize="12"
+                                    Minimum="0"
+                                    Maximum="1"
+                                    BufferedValue="0"
+                                    Value="{Binding Volume}" />
 
-              <Button Grid.Column="6" Classes="iconBtn" VerticalAlignment="Center" Command="{Binding OpenNowPlayingCommand}" ToolTip.Tip="Expand Now Playing">
+              <Button Grid.Column="6" Classes="iconBtn" VerticalAlignment="Center" Command="{Binding ToggleDesktopMiniPlayerCommand}" ToolTip.Tip="Mini Player">
+                <PathIcon Data="{StaticResource IconMiniPlayer}" Width="16" Height="16" />
+              </Button>
+
+              <Button Grid.Column="7" Classes="iconBtn" VerticalAlignment="Center" Command="{Binding OpenNowPlayingCommand}" ToolTip.Tip="Expand Now Playing">
                 <PathIcon Data="{StaticResource IconExpand}" Width="15" Height="15" />
               </Button>
             </Grid>
@@ -415,13 +411,12 @@
                       <PathIcon Data="{StaticResource IconPrevious}" Width="14" Height="14" Foreground="{DynamicResource TantifyTextBrush}" />
                     </Button>
 
-                    <!-- Play / Pause Circular Accent Button -->
-                    <Button Classes="accent circlePlay" Width="38" Height="38" CornerRadius="19" Padding="0" Command="{Binding TogglePlayPauseCommand}" ToolTip.Tip="Play/Pause">
-                      <Panel>
-                        <PathIcon Data="{StaticResource IconPause}" Width="15" Height="15" Foreground="{DynamicResource TantifyAccentOnBrush}" IsVisible="{Binding IsPlaying}" />
-                        <PathIcon Data="{StaticResource IconPlay}" Width="15" Height="15" Margin="2,0,0,0" Foreground="{DynamicResource TantifyAccentOnBrush}" IsVisible="{Binding !IsPlaying}" />
-                      </Panel>
-                    </Button>
+                    <!-- Play / Pause Circular Accent Button with Loading Ring -->
+                    <ctrl:PlayPauseButton ButtonSize="38"
+                                          IconSize="15"
+                                          IsPlaying="{Binding IsPlaying}"
+                                          IsLoading="{Binding IsTrackLoading}"
+                                          Command="{Binding TogglePlayPauseCommand}" />
 
                     <!-- Next Button -->
                     <Button Classes="iconBtn" Width="34" Height="34" CornerRadius="17" Padding="0" Command="{Binding NextCommand}" ToolTip.Tip="Next">
@@ -430,23 +425,13 @@
                   </StackPanel>
                 </Grid>
 
-                <!-- MiniPlayer Touch-Friendly Progress Bar with Preloaded Indicator -->
-                <Grid Grid.Row="1" Height="3">
-                  <ProgressBar Height="3"
-                               Minimum="0"
-                               Maximum="{Binding DurationSeconds}"
-                               Value="{Binding BufferedSeconds}"
-                               Foreground="{DynamicResource TantifyPreloadTrackBrush}"
-                               Background="{DynamicResource TantifySeekTrackBgBrush}"
-                               BorderThickness="0" />
-                  <ProgressBar Height="3"
-                               Minimum="0"
-                               Maximum="{Binding DurationSeconds}"
-                               Value="{Binding PositionSeconds}"
-                               Foreground="{DynamicResource TantifyAccentBrush}"
-                               Background="Transparent"
-                               BorderThickness="0" />
-                </Grid>
+                <!-- MiniPlayer 3-Layer Progress Bar (Blank, Song Loaded, Current Progress) -->
+                <ctrl:BufferedSeekBar Grid.Row="1"
+                                      Classes="miniSeek"
+                                      Minimum="0"
+                                      Maximum="{Binding DurationSeconds}"
+                                      BufferedValue="{Binding BufferedSeconds}"
+                                      Value="{Binding PositionSeconds}" />
               </Grid>
             </Panel>
           </Border>
@@ -493,6 +478,112 @@
         </StackPanel>
       </StackPanel>
     </Grid>
+
+    <!-- ====================================================================== -->
+    <!-- 1B. DESKTOP FLOATING MINI PLAYER MODE                                  -->
+    <!-- ====================================================================== -->
+    <Border x:Name="DesktopMiniPlayerHost"
+            IsVisible="{Binding IsDesktopMiniPlayer}"
+            Background="{DynamicResource TantifyBgBrush}"
+            BorderBrush="{DynamicResource TantifyBorderBrush}"
+            BorderThickness="1"
+            ClipToBounds="True">
+      <Panel>
+        <!-- Adaptive Ambient Backdrop -->
+        <Panel IsVisible="{Binding IsDesktop}" IsHitTestVisible="False">
+          <Border Background="{Binding AmbientBaseBrush}" />
+          <Image Source="{Binding AmbientBlurredBitmap}"
+                 Stretch="UniformToFill"
+                 Opacity="{Binding AmbientBlurOpacity}"
+                 RenderOptions.BitmapInterpolationMode="LowQuality" />
+          <Border Background="{Binding AmbientPrimaryGlowBrush}" Opacity="{Binding AmbientGlowOpacity}" />
+          <Border Background="{Binding AmbientSecondaryGlowBrush}" Opacity="{Binding AmbientGlowOpacity}" />
+          <Border Background="{Binding AmbientScrimBrush}" />
+        </Panel>
+
+        <Grid RowDefinitions="32,*,Auto">
+          <!-- Draggable Compact Title Bar -->
+          <Grid Grid.Row="0" ColumnDefinitions="*,36,36,36" Background="Transparent">
+            <Border Grid.Column="0" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,0" VerticalAlignment="Center">
+                <Border Width="16" Height="16" CornerRadius="{Binding TitleIconCornerRadius}" ClipToBounds="True">
+                  <Image Source="avares://Tantify.UI/Assets/icon_rounded.png" Stretch="UniformToFill" />
+                </Border>
+                <TextBlock Text="SoundWeaver Mini" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TantifyMutedTextBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Border>
+            <Button Grid.Column="1" Classes="winBtn" Height="32" Command="{Binding ExpandFromMiniPlayerCommand}" ToolTip.Tip="Expand Full Player">
+              <PathIcon Data="{StaticResource IconExpand}" Width="12" Height="12" />
+            </Button>
+            <Button Grid.Column="2" Classes="winBtn" Height="32" Click="OnMinimizeClicked" ToolTip.Tip="Minimize">
+              <PathIcon Data="{StaticResource IconWinMinimize}" Width="10" Height="10" />
+            </Button>
+            <Button Grid.Column="3" Classes="winBtn winBtnClose" Height="32" Click="OnCloseClicked" ToolTip.Tip="Close">
+              <PathIcon Data="{StaticResource IconWinClose}" Width="10" Height="10" />
+            </Button>
+          </Grid>
+
+          <!-- Artwork, Track Metadata, Like & Transport Controls -->
+          <Grid Grid.Row="1" ColumnDefinitions="56,*,Auto" ColumnSpacing="10" Margin="12,2,12,2" VerticalAlignment="Center">
+            <Button Grid.Column="0" Classes="flatBtn" Padding="0" Width="56" Height="56" Command="{Binding ExpandFromMiniPlayerCommand}" ToolTip.Tip="Return to Full App">
+              <Border Width="56" Height="56" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource TantifyElevatedBrush}">
+                <Panel>
+                  <PathIcon Data="{StaticResource IconMusicNote}" Width="20" Height="20" Foreground="{DynamicResource TantifyMutedTextBrush}" />
+                  <Image Stretch="UniformToFill" svc:ArtworkLoader.Track="{Binding CurrentTrack}" />
+                </Panel>
+              </Border>
+            </Button>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="{Binding CurrentTrack.Title, FallbackValue='Nothing Playing'}"
+                         FontWeight="Bold"
+                         FontSize="13.5"
+                         TextTrimming="CharacterEllipsis"
+                         MaxLines="1" />
+              <TextBlock Text="{Binding CurrentTrack.ArtistDisplay, FallbackValue='Select a song'}"
+                         FontSize="11.5"
+                         Foreground="{DynamicResource TantifyMutedTextBrush}"
+                         TextTrimming="CharacterEllipsis"
+                         MaxLines="1" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+              <Button Classes="iconBtn" Width="30" Height="30" Command="{Binding ToggleLikeCurrentCommand}" ToolTip.Tip="Favorite">
+                <Panel>
+                  <PathIcon Data="{StaticResource IconHeartFilled}" Width="15" Height="15" Foreground="{DynamicResource TantifyAccentBrush}" IsVisible="{Binding IsCurrentTrackLiked}" />
+                  <PathIcon Data="{StaticResource IconHeartOutline}" Width="15" Height="15" Foreground="{DynamicResource TantifyMutedTextBrush}" IsVisible="{Binding !IsCurrentTrackLiked}" />
+                </Panel>
+              </Button>
+              <Button Classes="iconBtn" Width="32" Height="32" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous">
+                <PathIcon Data="{StaticResource IconPrev}" Width="16" Height="16" />
+              </Button>
+              <ctrl:PlayPauseButton ButtonSize="40"
+                                    IconSize="16"
+                                    IsPlaying="{Binding IsPlaying}"
+                                    IsLoading="{Binding IsTrackLoading}"
+                                    Command="{Binding TogglePlayPauseCommand}" />
+              <Button Classes="iconBtn" Width="32" Height="32" Command="{Binding NextCommand}" ToolTip.Tip="Next">
+                <PathIcon Data="{StaticResource IconNext}" Width="16" Height="16" />
+              </Button>
+            </StackPanel>
+          </Grid>
+
+          <!-- Compact YouTube-style 3-Layer Seek Bar + Timestamps -->
+          <Grid Grid.Row="2" ColumnDefinitions="36,*,36" ColumnSpacing="6" Margin="12,0,12,8" VerticalAlignment="Center">
+            <TextBlock Grid.Column="0" Text="{Binding PositionText}" FontSize="10.5" Foreground="{DynamicResource TantifyMutedTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            <ctrl:BufferedSeekBar x:Name="DesktopMiniSeek"
+                                  Grid.Column="1"
+                                  Classes="playerSeek"
+                                  Height="24"
+                                  Minimum="0"
+                                  Maximum="{Binding DurationSeconds}"
+                                  BufferedValue="{Binding BufferedSeconds}"
+                                  Value="{Binding PositionSeconds}" />
+            <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontSize="10.5" Foreground="{DynamicResource TantifyMutedTextBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+          </Grid>
+        </Grid>
+      </Panel>
+    </Border>
 
     <!-- ====================================================================== -->
     <!-- 2. FULL-SCREEN DEDICATED SPOTIFY LYRICS VIEW                            -->

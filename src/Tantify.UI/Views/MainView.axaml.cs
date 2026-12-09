@@ -26,6 +26,8 @@ public partial class MainView : UserControl
         DetachedFromVisualTree += OnDetachedFromVisualTree;
         PageHost.Content = _homeView;
         AttachDesktopSeekSlider(DesktopBottomSeek);
+        AttachDesktopSeekSlider(DesktopMiniSeek);
+        AttachVolumeSeekBar(DesktopVolumeSeek);
     }
 
     private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
@@ -135,108 +137,21 @@ public partial class MainView : UserControl
             Vm.IsCompactLayout = OperatingSystem.IsAndroid() || e.NewSize.Width < 820;
     }
 
-    private Slider? _activeDesktopSeekSlider;
-
-    private void AttachDesktopSeekSlider(Slider? slider)
+    private void AttachDesktopSeekSlider(Controls.BufferedSeekBar? bar)
     {
-        if (slider is null) return;
-        slider.AddHandler(InputElement.PointerPressedEvent, OnDesktopSeekPressed, RoutingStrategies.Tunnel);
-        slider.AddHandler(InputElement.PointerMovedEvent, OnDesktopSeekMoved, RoutingStrategies.Tunnel);
-        slider.AddHandler(InputElement.PointerReleasedEvent, OnDesktopSeekReleased, RoutingStrategies.Tunnel);
-        slider.AddHandler(InputElement.PointerCaptureLostEvent, OnDesktopSeekCaptureLost, RoutingStrategies.Tunnel);
+        if (bar is null) return;
+        bar.ScrubStarted += s => Vm?.BeginScrub(s);
+        bar.ScrubUpdated += s => Vm?.UpdateScrub(s);
+        bar.ScrubCommitted += s => Vm?.CommitScrub(s);
+        bar.ScrubCanceled += () => Vm?.CancelScrub();
     }
 
-    private static double ComputeDesktopSeekSeconds(Slider slider, Point pos)
+    private void AttachVolumeSeekBar(Controls.BufferedSeekBar? bar)
     {
-        const double thumbPad = 7.0;
-        var usable = Math.Max(1.0, slider.Bounds.Width - thumbPad * 2.0);
-        var ratio = Math.Clamp((pos.X - thumbPad) / usable, 0.0, 1.0);
-        return ratio * Math.Max(1.0, slider.Maximum);
-    }
-
-    private void OnDesktopSeekPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (sender is Slider slider && Vm is not null)
-        {
-            var pt = e.GetCurrentPoint(slider);
-            if (!pt.Properties.IsLeftButtonPressed && e.Pointer.Type == PointerType.Mouse) return;
-            if (slider.Bounds.Width > 0 && slider.Maximum > 0)
-            {
-                _activeDesktopSeekSlider = slider;
-                e.Pointer.Capture(slider);
-                e.PreventGestureRecognition();
-                e.Handled = true;
-                Vm.BeginScrub(ComputeDesktopSeekSeconds(slider, pt.Position));
-            }
-        }
-    }
-
-    private void OnDesktopSeekMoved(object? sender, PointerEventArgs e)
-    {
-        if (sender is Slider slider && ReferenceEquals(_activeDesktopSeekSlider, slider) && Vm is not null)
-        {
-            var pt = e.GetCurrentPoint(slider);
-            if (slider.Bounds.Width > 0 && slider.Maximum > 0)
-            {
-                e.PreventGestureRecognition();
-                e.Handled = true;
-                Vm.UpdateScrub(ComputeDesktopSeekSeconds(slider, pt.Position));
-            }
-        }
-    }
-
-    private void OnDesktopSeekReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (sender is Slider slider && ReferenceEquals(_activeDesktopSeekSlider, slider) && Vm is not null)
-        {
-            _activeDesktopSeekSlider = null;
-            e.Pointer.Capture(null);
-            e.Handled = true;
-            var pt = e.GetCurrentPoint(slider);
-            if (slider.Bounds.Width > 0 && slider.Maximum > 0)
-            {
-                Vm.CommitScrub(ComputeDesktopSeekSeconds(slider, pt.Position));
-            }
-            else
-            {
-                Vm.CancelScrub();
-            }
-        }
-    }
-
-    private void OnDesktopSeekCaptureLost(object? sender, PointerCaptureLostEventArgs e)
-    {
-        if (sender is Slider slider && ReferenceEquals(_activeDesktopSeekSlider, slider))
-        {
-            _activeDesktopSeekSlider = null;
-            Vm?.CancelScrub();
-        }
-    }
-
-    private void OnVolumeSeekPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (sender is Slider slider && Vm is not null)
-        {
-            var pt = e.GetCurrentPoint(slider);
-            if (slider.Bounds.Width > 0)
-            {
-                var ratio = Math.Clamp((pt.Position.X - 7.0) / Math.Max(1.0, slider.Bounds.Width - 14.0), 0.0, 1.0);
-                Vm.Volume = ratio;
-            }
-        }
-    }
-
-    private void OnVolumeSeekMoved(object? sender, PointerEventArgs e)
-    {
-        if (sender is Slider slider && Vm is not null)
-        {
-            var pt = e.GetCurrentPoint(slider);
-            if (pt.Properties.IsLeftButtonPressed && slider.Bounds.Width > 0)
-            {
-                var ratio = Math.Clamp((pt.Position.X - 7.0) / Math.Max(1.0, slider.Bounds.Width - 14.0), 0.0, 1.0);
-                Vm.Volume = ratio;
-            }
-        }
+        if (bar is null) return;
+        bar.ScrubStarted += v => { if (Vm is not null) Vm.Volume = Math.Clamp(v, 0.0, 1.0); };
+        bar.ScrubUpdated += v => { if (Vm is not null) Vm.Volume = Math.Clamp(v, 0.0, 1.0); };
+        bar.ScrubCommitted += v => { if (Vm is not null) Vm.Volume = Math.Clamp(v, 0.0, 1.0); };
     }
 
     private Point? _miniTouchStart;

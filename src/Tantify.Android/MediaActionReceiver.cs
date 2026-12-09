@@ -25,7 +25,21 @@ public sealed class MediaActionReceiver : BroadcastReceiver
         Dispatcher.UIThread.Post(() =>
         {
             var vm = App.CurrentMainViewModel;
-            if (vm is null) return;
+            if (vm is null)
+            {
+                if (context is not null && action is ActionPlay or ActionToggle or ActionNext or ActionPrevious)
+                {
+                    try
+                    {
+                        var launch = new Intent(context, typeof(MainActivity));
+                        launch.AddFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop | ActivityFlags.ClearTop);
+                        launch.PutExtra("widget_action", action);
+                        context.StartActivity(launch);
+                    }
+                    catch { }
+                }
+                return;
+            }
 
             switch (action)
             {

@@ -4,21 +4,18 @@ using Tantify.Core.Models;
 namespace Tantify.Core.Services.AudioPlayer;
 
 /// <summary>
-/// Allocation-free stereo Freeverb DSP (8 parallel comb filters + 4 series allpass filters
-/// per channel with stereo width decorrelation) operating inline on 16-bit stereo 44.1 kHz PCM.
-/// Thread-safe parameter updates apply smoothly in realtime with zero playback interruption.
+/// Allocation-free studio DSP combining natural externalized 3D binaural spatialization
+/// (dual virtual emitters, Woodworth ITD, spherical head-shadow shelf, pinna front/back &
+/// elevation cues, wall-damped early reflections) with a gain-compensated, C1-soft-limited
+/// stereo Freeverb tank (8 parallel combs + 4 series allpass filters per channel).
 /// </summary>
 public sealed class StereoReverbDsp
 {
     private const int CombCount = 8;
     private const int AllpassCount = 4;
     private const int StereoSpread = 23;
-    private const float FixedGain = 0.022f;
-    private const float ScaleWet = 2.6f;
-    private const float ScaleDry = 1.0f;
-    private const float ScaleDamp = 0.42f;
-    private const float ScaleRoom = 0.28f;
-    private const float OffsetRoom = 0.70f;
+    private const float CombScale = 1.0f / CombCount;
+    private const float AllpassFeedback = 0.5f;
     private const int ItdBufSize = 128;
     private const int ItdBufMask = ItdBufSize - 1;
     private const int ReflBufSize = 4096;
@@ -39,7 +36,7 @@ public sealed class StereoReverbDsp
     private readonly int[] _allIdxL = new int[AllpassCount];
     private readonly int[] _allIdxR = new int[AllpassCount];
 
-    // Binaural 3D Spatial Delay, Early Reflections & Head-Shadow Filters
+    // Binaural 3D Spatial Delay, Wall-Damped Early Reflections & HRTF Spectral Filters
     private readonly float[] _itdBufL = new float[ItdBufSize];
     private readonly float[] _itdBufR = new float[ItdBufSize];
     private int _itdWriteIdx;
@@ -47,12 +44,34 @@ public sealed class StereoReverbDsp
     private readonly float[] _reflBufR = new float[ReflBufSize];
     private int _reflWriteIdx;
 
+    // Smoothed spatial target states (coherent Mid HRTF + Stereo Side + directional EQ/room)
     private float _curDelayL, _curDelayR;
-    private float _curGainL = 1f, _curGainR = 1f;
-    private float _curAlphaL = 0.9f, _curAlphaR = 0.9f;
-    private float _lpStateL, _lpStateR;
-    private float _rearStateL, _rearStateR;
-    private float _airStateL, _airStateR;
+    private float _curIldL = 1.0f, _curIldR = 1.0f;
+    private float _curSideWidth = 0.90f;
+    private float _curSideBias;
+    private float _curHeadCutL, _curHeadCutR;
+    private float _curAirCut = 0.96f;
+    private float _curFrontLift;
+    private float _curRearCut;
+    private float _curElevCue;
+    private float _curDirectGain = 1.0f;
+    private float _curRevSendGain = 1.0f;
+    private float _curReflMix;
+    private float _curReflPanBias; // Shifts room wall bounce intensity with azimuth
+
+    // Smoothed reverb parameters (prevent clicks when moving sliders)
+    private float _curWet, _curDry = 1.0f, _curRoom = 0.78f, _curDamp = 0.35f;
+
+    // Filter state variables
+    private float _hsStateL, _hsStateR;       // Brown-Duda head-shadow shelf (~1.5 kHz)
+    private float _airLpL, _airLpR;           // Occlusion + distance air absorption
+    private float _frontLoL, _frontLoR;       // Front presence band (~2.3 kHz)
+    private float _pinnaLoL, _pinnaLoR;       // Rear pinna notch low edge (~2.5 kHz)
+    private float _pinnaHiL, _pinnaHiR;       // Rear pinna notch high edge (~6.5 kHz)
+    private float _elevLpL, _elevLpR;         // Elevation shelf state
+    private float _torsoLpL, _torsoLpR;       // Torso low-mid bounce (~380 Hz)
+    private float _reflLpL, _reflLpR;         // Wall-absorption lowpass (~4.0 kHz)
+    private float _revHpStateL, _revHpStateR; // ~85 Hz high-pass send for reverb clarity
 
     private readonly object _stateLock = new();
 
@@ -92,9 +111,9 @@ public sealed class StereoReverbDsp
         var enabled = fx.ReverbPreset != ReverbPreset.Off && fx.ReverbWetMix > 0.01;
         var roomMul = fx.ReverbPreset switch
         {
-            ReverbPreset.Room => 0.78f,
-            ReverbPreset.Plate => 0.92f,
-            ReverbPreset.Cathedral => 1.08f,
+            ReverbPreset.Room => 0.74f,
+            ReverbPreset.Plate => 0.88f,
+            ReverbPreset.Cathedral => 1.05f,
             _ => 1.0f
         };
 
@@ -145,12 +164,15 @@ public sealed class StereoReverbDsp
             Array.Clear(_reflBufR);
             _itdWriteIdx = 0;
             _reflWriteIdx = 0;
-            _lpStateL = 0f;
-            _lpStateR = 0f;
-            _rearStateL = 0f;
-            _rearStateR = 0f;
-            _airStateL = 0f;
-            _airStateR = 0f;
+            _hsStateL = _hsStateR = 0f;
+            _airLpL = _airLpR = 0f;
+            _frontLoL = _frontLoR = 0f;
+            _pinnaLoL = _pinnaLoR = 0f;
+            _pinnaHiL = _pinnaHiR = 0f;
+            _elevLpL = _elevLpR = 0f;
+            _torsoLpL = _torsoLpR = 0f;
+            _reflLpL = _reflLpR = 0f;
+            _revHpStateL = _revHpStateR = 0f;
         }
     }
 
@@ -177,21 +199,28 @@ public sealed class StereoReverbDsp
             return;
         }
 
-        // Spatial target derivation
-        float targetDelayL = 0f, targetDelayR = 0f;
-        float targetGainL = 1f, targetGainR = 1f;
-        float targetAlphaL = 0.92f, targetAlphaR = 0.92f;
-        float monoCollapse = 0f;
-        float frontBackAtten = 0f;
-        float elevBright = 0f;
-        float distDirectGain = 1f;
-        float reflMix = 0f;
+        // Spatial target derivation: dearVR-style coupled HRTF EQ, directional wall reflections, and distance-linked reverb
+        float tDelayL = 0f, tDelayR = 0f;
+        float tIldL = 1f, tIldR = 1f;
+        float tSideWidth = 0.90f;
+        float tSideBias = 0f;
+        float tHeadCutL = 0f, tHeadCutR = 0f;
+        float tAirCut = 0.97f;
+        float tFrontLift = 0f;
+        float tRearCut = 0f;
+        float tElevCue = 0f;
+        float tDirectGain = 1f;
+        float tRevSendGain = 1f;
+        float tReflMix = 0f;
+        float tReflPanBias = 0f;
+        int reflTapShiftL = 0, reflTapShiftR = 0;
+
         float effectiveWet = reverbOn ? wetAmount : 0f;
         float baseRoomSize = Volatile.Read(ref _roomSize);
         float baseDamping = Volatile.Read(ref _damping);
         float effectiveRoomSize = baseRoomSize;
         float effectiveDamping = baseDamping;
-        float reverbCrossFeed = 1.0f; // 1.0 = classic mono sum; <1.0 = 3D directional reverb feed
+        float reverbCrossFeed = 0.14f;
 
         if (spatialOn)
         {
@@ -206,52 +235,66 @@ public sealed class StereoReverbDsp
             float cosEl = MathF.Cos(elRad);
             float sinEl = MathF.Sin(elRad);
             float pan = Math.Clamp(MathF.Sin(azRad) * cosEl, -1f, 1f);
-            float frontBack = MathF.Cos(azRad) * cosEl; // +1 front, -1 back
-
-            // Woodworth ITD (~0..30 samples at 44.1kHz)
             float absPan = MathF.Abs(pan);
-            float itdSamples = (absPan + MathF.Asin(absPan) * 0.45f) * 20f;
-            targetDelayL = pan > 0f ? itdSamples : 0f;
-            targetDelayR = pan < 0f ? itdSamples : 0f;
-
-            // ILD level difference + stereo focus collapse so full mix pans around head
-            float nearBoost = 1f + 0.16f * absPan;
-            float farCut = 1f - 0.56f * absPan;
-            targetGainL = pan >= 0f ? farCut : nearBoost;
-            targetGainR = pan <= 0f ? farCut : nearBoost;
-            monoCollapse = 0.28f + 0.52f * absPan;
-
-            // Head-shadow + occlusion + distance air low-pass cutoff
+            float frontBack = MathF.Cos(azRad) * cosEl; // +1 front, -1 back
             float distNorm = Math.Clamp((distM - 0.5f) / 11.5f, 0f, 1f);
-            float baseCut = 1.0f - occlusion * 0.86f - distNorm * 0.24f + clarity * 0.16f;
-            targetAlphaL = Math.Clamp(baseCut - Math.Max(0f, pan) * 0.58f, 0.08f, 0.95f);
-            targetAlphaR = Math.Clamp(baseCut - Math.Max(0f, -pan) * 0.58f, 0.08f, 0.95f);
 
-            // Pinna front/back & elevation cues
-            frontBackAtten = frontBack < 0f ? (-frontBack) * (0.48f - clarity * 0.18f) : 0f;
-            elevBright = sinEl * 0.22f;
+            // Woodworth spherical head ITD (~0..28.9 samples = 0..0.65ms) applied coherently to center core
+            float itd = (absPan + MathF.Asin(absPan)) * 11.2f;
+            tDelayL = pan > 0f ? itd : 0f;
+            tDelayR = pan < 0f ? itd : 0f;
 
-            // Distance inverse compression law + dearVR virtual acoustics room reverb send
-            distDirectGain = 1f / (1f + 0.12f * Math.Max(0f, distM - 0.8f));
-            reflMix = reflections * (0.14f + 0.34f * distNorm) * (1.15f - clarity * 0.45f);
-            float spatialTail = spatialReverb * (0.24f + 0.50f * distNorm) + reflections * (0.08f + 0.16f * distNorm);
+            // Smooth head-related ILD (+1.4 dB near ear, -5.8 dB far ear)
+            tIldL = pan >= 0f ? (1f - 0.48f * absPan) : (1f + 0.16f * absPan);
+            tIldR = pan <= 0f ? (1f - 0.48f * absPan) : (1f + 0.16f * absPan);
+
+            // Preserve lush stereo width up close; narrow organically into point-in-hall at 12m
+            tSideWidth = Math.Clamp((0.94f - distNorm * 0.44f) * (1f - 0.36f * absPan), 0.24f, 0.96f);
+            tSideBias = pan * 0.26f;
+
+            // Brown-Duda contralateral HF head-shadow shelf (~1.5 kHz)
+            tHeadCutL = Math.Max(0f, pan) * 0.56f;
+            tHeadCutR = Math.Max(0f, -pan) * 0.56f;
+
+            // Distance + Occlusion air absorption (far/occluded sources lose upper air sparkle cleanly)
+            tAirCut = Math.Clamp(0.97f - occlusion * 0.80f - distNorm * 0.42f + clarity * 0.08f, 0.10f, 0.97f);
+
+            // Directional Pinna EQ: front clarity peak vs rear pinna shadow notch + HF dampening
+            tFrontLift = frontBack > 0f ? frontBack * (0.24f + clarity * 0.14f) * (1f - distNorm * 0.35f) : 0f;
+            tRearCut = frontBack < 0f ? (-frontBack) * (0.58f - clarity * 0.16f) : 0f;
+            tElevCue = sinEl * 0.36f;
+
+            // Inverse distance direct compression & externalizing wall reflection timing shifted by azimuth
+            tDirectGain = (1f / (1f + 0.135f * Math.Max(0f, distM - 0.6f))) * (1f - occlusion * 0.24f);
+            tRevSendGain = 1f / (1f + 0.025f * Math.Max(0f, distM - 0.6f));
+            tReflMix = reflections * (0.22f + 0.36f * distNorm) * (1.10f - clarity * 0.28f);
+            tReflPanBias = pan * 0.32f;
+            int shift = (int)MathF.Round(pan * 140f); // Asymmetric left/right wall arrival times
+            reflTapShiftL = shift;
+            reflTapShiftR = -shift;
+
+            // dearVR-style distance-coupled Reverb: swells dramatically with Distance + 3D Reverb + Reflections
+            float spatialTail = spatialReverb * (0.28f + 0.62f * MathF.Sqrt(distNorm))
+                              + reflections * (0.10f + 0.18f * distNorm);
             effectiveWet = reverbOn
-                ? Math.Clamp(spatialTail * 0.65f + wetAmount * 0.85f, 0f, 1f)
+                ? Math.Clamp(Math.Max(wetAmount, spatialTail * 0.85f) + 0.18f * wetAmount * spatialTail, 0f, 1f)
                 : Math.Clamp(spatialTail, 0f, 0.95f);
 
-            float spatialRoom = Math.Clamp(0.72f + distNorm * 0.18f + spatialReverb * 0.08f, 0.65f, 0.96f);
-            float spatialDamp = Math.Clamp(0.32f + occlusion * 0.42f - clarity * 0.14f, 0.08f, 0.85f);
+            // Distance & rear/occlusion also expand virtual room size and darken late reverb damping dynamically
+            float rearDampBoost = frontBack < 0f ? (-frontBack) * 0.18f : 0f;
+            float spatialRoom = Math.Clamp(0.45f + distNorm * 0.46f + spatialReverb * 0.12f, 0.42f, 0.98f);
+            float spatialDamp = Math.Clamp(0.24f + distNorm * 0.24f + occlusion * 0.42f + rearDampBoost - clarity * 0.16f, 0.08f, 0.88f);
             effectiveRoomSize = reverbOn ? Math.Max(baseRoomSize, spatialRoom) : spatialRoom;
             effectiveDamping = reverbOn ? 0.5f * (baseDamping + spatialDamp) : spatialDamp;
-            reverbCrossFeed = 0.48f; // Preserve 3D ear asymmetry inside the early reverb bloom
+            reverbCrossFeed = 0.24f - 0.08f * absPan; // Keep directional bias in late room tail
         }
 
-        var room = OffsetRoom + effectiveRoomSize * ScaleRoom;
-        var damp1 = effectiveDamping * ScaleDamp;
-        var damp2 = 1.0f - damp1;
-        var wet = effectiveWet * ScaleWet;
-        var dry = Math.Max(0.45f, ScaleDry - effectiveWet * 0.32f);
-        bool runReverbTank = reverbOn || (spatialOn && effectiveWet > 0.01f);
+        // Studio-calibrated Freeverb: full dramatic wet response across Room, Hall, Plate, Cathedral & 3D
+        float targetRoom = Math.Clamp(0.66f + effectiveRoomSize * 0.27f, 0.66f, 0.93f);
+        float targetDamp = Math.Clamp(effectiveDamping * 0.54f, 0.04f, 0.54f);
+        float targetWet = Math.Clamp(effectiveWet, 0f, 1f);
+        float targetDry = Math.Clamp(1.0f - targetWet * 0.56f, 0.38f, 1.0f);
+        bool runReverbTank = reverbOn || (spatialOn && targetWet > 0.01f);
 
         lock (_stateLock)
         {
@@ -260,82 +303,147 @@ public sealed class StereoReverbDsp
             {
                 float inL = s16[i] * (1.0f / 32768.0f);
                 float inR = s16[i + 1] * (1.0f / 32768.0f);
+                float revSrcL = inL;
+                float revSrcR = inR;
 
                 if (spatialOn)
                 {
-                    // Smooth per-sample ramp so interactive dragging is 100% click-free
-                    const float smooth = 0.0025f;
-                    _curDelayL += (targetDelayL - _curDelayL) * smooth;
-                    _curDelayR += (targetDelayR - _curDelayR) * smooth;
-                    _curGainL += (targetGainL - _curGainL) * smooth;
-                    _curGainR += (targetGainR - _curGainR) * smooth;
-                    _curAlphaL += (targetAlphaL - _curAlphaL) * smooth;
-                    _curAlphaR += (targetAlphaR - _curAlphaR) * smooth;
+                    const float smooth = 0.0022f;
+                    _curDelayL += (tDelayL - _curDelayL) * smooth;
+                    _curDelayR += (tDelayR - _curDelayR) * smooth;
+                    _curIldL += (tIldL - _curIldL) * smooth;
+                    _curIldR += (tIldR - _curIldR) * smooth;
+                    _curSideWidth += (tSideWidth - _curSideWidth) * smooth;
+                    _curSideBias += (tSideBias - _curSideBias) * smooth;
+                    _curHeadCutL += (tHeadCutL - _curHeadCutL) * smooth;
+                    _curHeadCutR += (tHeadCutR - _curHeadCutR) * smooth;
+                    _curAirCut += (tAirCut - _curAirCut) * smooth;
+                    _curFrontLift += (tFrontLift - _curFrontLift) * smooth;
+                    _curRearCut += (tRearCut - _curRearCut) * smooth;
+                    _curElevCue += (tElevCue - _curElevCue) * smooth;
+                    _curDirectGain += (tDirectGain - _curDirectGain) * smooth;
+                    _curRevSendGain += (tRevSendGain - _curRevSendGain) * smooth;
+                    _curReflMix += (tReflMix - _curReflMix) * smooth;
+                    _curReflPanBias += (tReflPanBias - _curReflPanBias) * smooth;
 
+                    // Phase-pure Mid/Side spatialization: single coherent delay line on Mid avoids comb-filter phaser artifacts
                     float mid = 0.5f * (inL + inR);
-                    float srcL = inL + (mid - inL) * monoCollapse;
-                    float srcR = inR + (mid - inR) * monoCollapse;
+                    float side = 0.5f * (inL - inR);
 
                     int wIdx = _itdWriteIdx;
-                    _itdBufL[wIdx] = srcL;
-                    _itdBufR[wIdx] = srcR;
-
-                    float delL = ReadFractional(_itdBufL, wIdx, _curDelayL);
-                    float delR = ReadFractional(_itdBufR, wIdx, _curDelayR);
+                    _itdBufL[wIdx] = mid;
+                    float midL = ReadFractional(_itdBufL, wIdx, _curDelayL) * _curIldL;
+                    float midR = ReadFractional(_itdBufL, wIdx, _curDelayR) * _curIldR;
                     _itdWriteIdx = (wIdx + 1) & ItdBufMask;
 
-                    // Head shadow + occlusion low-pass
-                    _lpStateL += (delL - _lpStateL) * _curAlphaL;
-                    _lpStateR += (delR - _lpStateR) * _curAlphaR;
-                    float earL = _lpStateL * _curGainL;
-                    float earR = _lpStateR * _curGainR;
+                    // Recombine preserved stereo Side around the positioned core
+                    float sideL = side * _curSideWidth * (1f - _curSideBias);
+                    float sideR = side * _curSideWidth * (1f + _curSideBias);
+                    float earL = midL + sideL;
+                    float earR = midR - sideR;
 
-                    // Rear-hemisphere pinna damping (darkens upper mids slightly when behind head)
-                    _rearStateL += (earL - _rearStateL) * 0.24f;
-                    _rearStateR += (earR - _rearStateR) * 0.24f;
-                    if (frontBackAtten > 0.001f)
+                    // Brown-Duda contralateral HF head-shadow shelf (~1.5 kHz; keeps bass & vocals warm)
+                    _hsStateL += (earL - _hsStateL) * 0.20f;
+                    _hsStateR += (earR - _hsStateR) * 0.20f;
+                    earL -= (earL - _hsStateL) * _curHeadCutL;
+                    earR -= (earR - _hsStateR) * _curHeadCutR;
+
+                    // Distance + Occlusion air absorption low-pass
+                    _airLpL += (earL - _airLpL) * _curAirCut;
+                    _airLpR += (earR - _airLpR) * _curAirCut;
+                    earL = _airLpL;
+                    earR = _airLpR;
+
+                    // Directional Pinna EQ: front 2.5-5 kHz presence vs rear 2.5-6.5 kHz pinna dip
+                    _frontLoL += (earL - _frontLoL) * 0.26f;
+                    _frontLoR += (earR - _frontLoR) * 0.26f;
+                    _pinnaLoL += (earL - _pinnaLoL) * 0.30f;
+                    _pinnaLoR += (earR - _pinnaLoR) * 0.30f;
+                    _pinnaHiL += (earL - _pinnaHiL) * 0.64f;
+                    _pinnaHiR += (earR - _pinnaHiR) * 0.64f;
+
+                    if (_curFrontLift > 0.002f)
                     {
-                        earL += (_rearStateL - earL) * frontBackAtten;
-                        earR += (_rearStateR - earR) * frontBackAtten;
+                        earL += (earL - _frontLoL) * _curFrontLift;
+                        earR += (earR - _frontLoR) * _curFrontLift;
+                    }
+                    if (_curRearCut > 0.002f)
+                    {
+                        earL -= (_pinnaHiL - _pinnaLoL) * _curRearCut + (earL - _pinnaLoL) * (_curRearCut * 0.32f);
+                        earR -= (_pinnaHiR - _pinnaLoR) * _curRearCut + (earR - _pinnaLoR) * (_curRearCut * 0.32f);
                     }
 
-                    // Elevation high-shelf air cue (+up crispness, -down warmth)
-                    _airStateL += (earL - _airStateL) * 0.42f;
-                    _airStateR += (earR - _airStateR) * 0.42f;
-                    earL += (earL - _airStateL) * elevBright;
-                    earR += (earR - _airStateR) * elevBright;
-
-                    // Early spatial room reflections (dearVR-style taps)
-                    int rw = _reflWriteIdx;
-                    _reflBufL[rw] = earL;
-                    _reflBufR[rw] = earR;
-                    if (reflMix > 0.005f)
+                    // Elevation cues: +overhead pinna air lift / -below warm torso resonance
+                    _elevLpL += (earL - _elevLpL) * 0.50f;
+                    _elevLpR += (earR - _elevLpR) * 0.50f;
+                    _torsoLpL += (earL - _torsoLpL) * 0.055f;
+                    _torsoLpR += (earR - _torsoLpR) * 0.055f;
+                    if (_curElevCue >= 0f)
                     {
-                        float tapL = (_reflBufR[(rw - 487) & ReflBufMask] * 0.48f
-                                    + _reflBufL[(rw - 839) & ReflBufMask] * 0.34f
-                                    + _reflBufR[(rw - 1307) & ReflBufMask] * 0.26f
-                                    + _reflBufL[(rw - 1811) & ReflBufMask] * 0.18f);
-                        float tapR = (_reflBufL[(rw - 523) & ReflBufMask] * 0.48f
-                                    + _reflBufR[(rw - 887) & ReflBufMask] * 0.34f
-                                    + _reflBufL[(rw - 1361) & ReflBufMask] * 0.26f
-                                    + _reflBufR[(rw - 1877) & ReflBufMask] * 0.18f);
-                        inL = earL * distDirectGain + tapL * reflMix;
-                        inR = earR * distDirectGain + tapR * reflMix;
+                        earL += (earL - _elevLpL) * _curElevCue;
+                        earR += (earR - _elevLpR) * _curElevCue;
                     }
                     else
                     {
-                        inL = earL * distDirectGain;
-                        inR = earR * distDirectGain;
+                        float down = -_curElevCue;
+                        earL += (_torsoLpL * 0.42f - (earL - _elevLpL) * 0.60f) * down;
+                        earR += (_torsoLpR * 0.42f - (earR - _elevLpR) * 0.60f) * down;
+                    }
+
+                    // Externalizing stereo wall reflections (arrival time & L/R energy follow 3D direction)
+                    int rw = _reflWriteIdx;
+                    _reflLpL += (earL - _reflLpL) * 0.42f;
+                    _reflLpR += (earR - _reflLpR) * 0.42f;
+                    _reflBufL[rw] = _reflLpL;
+                    _reflBufR[rw] = _reflLpR;
+                    if (_curReflMix > 0.004f)
+                    {
+                        float tapL = (_reflBufR[(rw - (367 + reflTapShiftL)) & ReflBufMask] * 0.46f
+                                    + _reflBufL[(rw - (631 + reflTapShiftL)) & ReflBufMask] * 0.35f
+                                    + _reflBufR[(rw - 977) & ReflBufMask] * 0.25f
+                                    + _reflBufL[(rw - 1433) & ReflBufMask] * 0.16f) * (1f - _curReflPanBias * 0.4f);
+                        float tapR = (_reflBufL[(rw - (397 + reflTapShiftR)) & ReflBufMask] * 0.46f
+                                    + _reflBufR[(rw - (673 + reflTapShiftR)) & ReflBufMask] * 0.35f
+                                    + _reflBufL[(rw - 1039) & ReflBufMask] * 0.25f
+                                    + _reflBufR[(rw - 1499) & ReflBufMask] * 0.16f) * (1f + _curReflPanBias * 0.4f);
+                        inL = earL * _curDirectGain + tapL * _curReflMix;
+                        inR = earR * _curDirectGain + tapR * _curReflMix;
+                    }
+                    else
+                    {
+                        inL = earL * _curDirectGain;
+                        inR = earR * _curDirectGain;
                     }
                     _reflWriteIdx = (rw + 1) & ReflBufMask;
+                    revSrcL = earL * _curRevSendGain;
+                    revSrcR = earR * _curRevSendGain;
                 }
 
                 float mixedL, mixedR;
-                if (runReverbTank && effectiveWet > 0.01f)
+                if (runReverbTank && (targetWet > 0.01f || _curWet > 0.01f))
                 {
-                    float mainW = 2.0f - reverbCrossFeed;
-                    float revInL = (inL * mainW + inR * reverbCrossFeed) * FixedGain;
-                    float revInR = (inR * mainW + inL * reverbCrossFeed) * FixedGain;
+                    const float revSmooth = 0.0020f;
+                    _curWet += (targetWet - _curWet) * revSmooth;
+                    _curDry += (targetDry - _curDry) * revSmooth;
+                    _curRoom += (targetRoom - _curRoom) * revSmooth;
+                    _curDamp += (targetDamp - _curDamp) * revSmooth;
+
+                    float room = _curRoom;
+                    float damp1 = _curDamp;
+                    float damp2 = 1.0f - damp1;
+
+                    // Gentle high-pass (~85 Hz) keeps sub-bass kick tight while letting rich low-mids bloom cleanly
+                    _revHpStateL += (revSrcL - _revHpStateL) * 0.012f;
+                    _revHpStateR += (revSrcR - _revHpStateR) * 0.012f;
+                    float cleanL = revSrcL - _revHpStateL;
+                    float cleanR = revSrcR - _revHpStateR;
+
+                    // RMS-compensated comb excitation: strong, lush reverb across Room/Hall/Plate/Cathedral & 3D without distortion
+                    float combDrive = 0.96f * MathF.Sqrt(Math.Max(0.08f, 1.0f - room * room));
+                    float mainW = 1.0f - reverbCrossFeed;
+                    float revInL = (cleanL * mainW + cleanR * reverbCrossFeed) * combDrive;
+                    float revInR = (cleanR * mainW + cleanL * reverbCrossFeed) * combDrive;
+
                     float outL = 0f;
                     float outR = 0f;
 
@@ -360,42 +468,60 @@ public sealed class StereoReverbDsp
                         outR += yR;
                     }
 
+                    // Bold studio wet output scaling with C1 soft-limiter protection
+                    outL *= CombScale * 4.2f;
+                    outR *= CombScale * 4.2f;
+
                     for (int a = 0; a < AllpassCount; a++)
                     {
                         var aBufL = _allL[a];
                         var aIdxL = _allIdxL[a];
                         var bufOutL = aBufL[aIdxL];
-                        aBufL[aIdxL] = outL + bufOutL * 0.5f;
-                        outL = bufOutL - outL;
+                        float newDelayL = outL + bufOutL * AllpassFeedback;
+                        aBufL[aIdxL] = newDelayL;
+                        outL = bufOutL - AllpassFeedback * newDelayL;
                         if (++aIdxL >= aBufL.Length) aIdxL = 0;
                         _allIdxL[a] = aIdxL;
 
                         var aBufR = _allR[a];
                         var aIdxR = _allIdxR[a];
                         var bufOutR = aBufR[aIdxR];
-                        aBufR[aIdxR] = outR + bufOutR * 0.5f;
-                        outR = bufOutR - outR;
+                        float newDelayR = outR + bufOutR * AllpassFeedback;
+                        aBufR[aIdxR] = newDelayR;
+                        outR = bufOutR - AllpassFeedback * newDelayR;
                         if (++aIdxR >= aBufR.Length) aIdxR = 0;
                         _allIdxR[a] = aIdxR;
                     }
 
-                    mixedL = (outL * wet + inL * dry) * vol;
-                    mixedR = (outR * wet + inR * dry) * vol;
+                    float wetGain = _curWet * 1.15f;
+                    mixedL = (outL * wetGain + inL * _curDry) * vol;
+                    mixedR = (outR * wetGain + inR * _curDry) * vol;
                 }
                 else
                 {
+                    _curWet *= 0.995f;
                     mixedL = inL * vol;
                     mixedR = inR * vol;
                 }
 
-                // Soft-clip saturation guard for warm peaks
-                if (mixedL > 0.92f || mixedL < -0.92f) mixedL = MathF.Tanh(mixedL);
-                if (mixedR > 0.92f || mixedR < -0.92f) mixedR = MathF.Tanh(mixedR);
+                // C1-continuous soft-knee limiter (zero discontinuity crackle on loud musical bursts)
+                mixedL = SoftLimit(mixedL);
+                mixedR = SoftLimit(mixedR);
 
                 s16[i] = (short)Math.Clamp((int)MathF.Round(mixedL * 32767.0f), -32768, 32767);
                 s16[i + 1] = (short)Math.Clamp((int)MathF.Round(mixedR * 32767.0f), -32768, 32767);
             }
         }
+    }
+
+    private static float SoftLimit(float x)
+    {
+        const float knee = 0.84f;
+        const float headroom = 1.0f - knee;
+        float ax = MathF.Abs(x);
+        if (ax <= knee) return x;
+        float shaped = knee + headroom * MathF.Tanh((ax - knee) / headroom);
+        return x >= 0f ? shaped : -shaped;
     }
 
     private static float ReadFractional(float[] ring, int writeIdx, float delaySamples)
